@@ -40,7 +40,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
   <div id="view" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:16px"></div>
   <div class="st" id="st"></div>
 </main>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.17.0/dist/mqtt.min.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -49,12 +49,14 @@ const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:
 let pid=ls.get('wjp-pid'); if(!pid){ pid=Math.random().toString(36).slice(2)+Date.now().toString(36); ls.set('wjp-pid',pid); }
 let code=(new URLSearchParams(location.search).get('code')||ls.get('wjp-code')||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);
 let name=ls.get('wjp-name')||'';
-let peer=null, conn=null, state=null, joined=false, sentFor=-1, retry=null;
-
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+let clients=[], state=null, joined=false, sentFor=-1, lastSeq=0, lastAt=0, ping=null, lostT=null;
 function st(t){ $('#st').textContent=t; }
+function mid(){ return pid.slice(0,6)+Math.random().toString(36).slice(2,9); }
+function send(o){ o.pid=pid; o.mid=mid(); const m=JSON.stringify(o); for(const c of clients) if(c.connected) try{ c.publish('wjparty/'+code+'/up', m, {qos:0}); }catch(e){} }
 function renderJoin(err){
   $('#view').innerHTML=`<div class="card"><form id="jf">
-    <div style="font-size:18px">Game code</div><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" inputmode="text" value="${esc(code)}" placeholder="ABCD">
+    <div style="font-size:18px">Game code</div><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD">
     <div style="font-size:18px;margin-top:8px">Your name</div><input id="nm" maxlength="20" autocomplete="nickname" value="${esc(name)}" placeholder="Snowy">
     <div class="err" id="err">${esc(err||'')}</div><button>Join! 🧤</button></form></div>`;
   $('#jf').onsubmit=e=>{ e.preventDefault(); code=$('#code').value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4); name=$('#nm').value.trim().slice(0,20);
@@ -62,40 +64,51 @@ function renderJoin(err){
     if(!name){ $('#err').textContent='Type your name.'; return; }
     ls.set('wjp-code',code); ls.set('wjp-name',name); joined=true; connect(); render(); };
 }
+const fmt=n=>(n<0?'-$':'$')+Math.abs(n).toLocaleString();
 function render(){
   if(!joined) return renderJoin();
-  const s=state;
-  let label='Connecting…', live=false, cls='';
-  if(s){
-    if(s.mine>=0){ label = s.mine===0 ? 'You were first! ⭐' : 'Buzzed! #'+(s.mine+1); cls = s.mine===0?'mine':''; }
-    else if(s.armed){ label='BUZZ!'; live=true; }
+  const s=state, inGame = s && s.names && typeof s.names[pid]==='string';
+  let label='Connecting…', live=false, cls='', mine=-1;
+  const ord = s && Array.isArray(s.order) ? s.order : [];
+  if(s){ mine=ord.indexOf(pid);
+    if(!inGame) label='Joining…';
+    else if(mine>=0){ label = mine===0 ? 'You were first! ⭐' : 'Buzzed! #'+(mine+1); cls = mine===0?'mine':''; }
+    else if(s.armed && sentFor!==s.n){ label='BUZZ!'; live=true; }
+    else if(s.armed) label='Buzzed!';
     else label = s.started ? 'Wait for the next clue…' : 'You\'re in! Waiting for the game to start…';
   }
-  const ord = s && Array.isArray(s.order) ? s.order : [];
-  $('#view').innerHTML = `<div class="me"><span>${esc(s&&s.name||name)}</span><span class="s">${s?fmt(s.score||0):''}</span></div>
+  const score = inGame && s.scores ? (s.scores[pid]||0) : 0;
+  const firstName = ord.length && mine!==0 && s.names ? s.names[ord[0]] : '';
+  $('#view').innerHTML = `<div class="me"><span>${esc(inGame?s.names[pid]:name)}</span><span class="s">${inGame?fmt(score):''}</span></div>
     <button id="buzz" class="${cls}" ${live?'':'disabled'}>${esc(label)}</button>
-    ${ord.length && s.mine!==0 ? `<div class="first">First to buzz<b>${esc(ord[0])}</b></div>`:''}
+    ${firstName ? `<div class="first">First to buzz<b>${esc(firstName)}</b></div>`:''}
     <a href="#" id="leave" class="st">Leave / change name</a>`;
   const b=$('#buzz');
-  const go=e=>{ e.preventDefault(); if(!live||!conn||!conn.open||sentFor===s.n) return; sentFor=s.n; try{conn.send({t:'buzz',n:s.n})}catch(x){} if(navigator.vibrate) try{navigator.vibrate(60)}catch(x){} b.disabled=true; b.textContent='Buzzed!'; };
+  const go=e=>{ e.preventDefault(); if(!live||sentFor===s.n) return; sentFor=s.n; send({t:'buzz',n:s.n}); if(navigator.vibrate) try{navigator.vibrate(60)}catch(x){} b.disabled=true; b.textContent='Buzzed!'; };
   b.addEventListener('pointerdown',go); b.addEventListener('click',go);
-  $('#leave').onclick=e=>{ e.preventDefault(); joined=false; try{conn&&conn.close()}catch(x){} try{peer&&peer.destroy()}catch(x){} peer=null; conn=null; state=null; render(); };
+  $('#leave').onclick=e=>{ e.preventDefault(); joined=false; stop(); state=null; render(); };
 }
-const fmt=n=>(n<0?'-$':'$')+Math.abs(n).toLocaleString();
+function stop(){ clearInterval(ping); clearTimeout(lostT); for(const c of clients) try{ c.end(true); }catch(x){} clients=[]; }
 function connect(){
-  clearTimeout(retry);
-  if(!window.Peer){ st('Could not load. Check your internet.'); return; }
-  if(!peer || peer.destroyed){ peer=new Peer({debug:0}); peer.on('error',e=>{ if(e.type==='peer-unavailable'){ st('No game found with code '+code+'. Check the big screen.'); joined=false; renderJoin('No game found with code '+code+'.'); } else { st('Connection hiccup, retrying…'); later(); } }); peer.on('disconnected',()=>{ try{peer.reconnect()}catch(x){} }); }
-  const open=()=>{
-    conn=peer.connect('wjparty-'+code.toLowerCase(),{reliable:true});
-    conn.on('open',()=>{ st('Connected ✓'); conn.send({t:'hello',pid,name}); });
-    conn.on('data',d=>{ if(!d||typeof d!=='object') return; if(d.t==='state'){ state=d; render(); } else if(d.t==='kicked'){ joined=false; renderJoin('The host removed you from the game.'); } });
-    conn.on('close',()=>{ if(joined){ st('Lost the game, reconnecting…'); state=null; render(); later(); } });
-  };
-  if(peer.open) open(); else peer.once('open',open);
+  stop(); state=null; lastSeq=0; lastAt=0;
+  if(!window.mqtt){ st('Could not load. Check your internet.'); return; }
+  st('Connecting…');
+  clients = BROKERS.map(u=>{
+    const c=mqtt.connect(u,{clientId:'wjp_'+Math.random().toString(36).slice(2,10),clean:true,reconnectPeriod:2000,connectTimeout:8000,keepalive:30});
+    c.on('connect',()=>{ c.subscribe('wjparty/'+code+'/down',{qos:0}); st('Connected ✓'); send({t:'hello',name}); });
+    c.on('error',()=>{});
+    c.on('message',(t,m)=>{ let d; try{ d=JSON.parse(m.toString()); }catch(e){ return; } if(!d||d.t!=='state') return;
+      // both relays deliver the same state; keep the newest
+      if(typeof d.at==='number' && (d.at<lastAt || (d.at===lastAt && d.seq<=lastSeq))) return; lastAt=d.at||0; lastSeq=d.seq||0;
+      const was = state && state.names && state.names[pid]; state=d; clearTimeout(lostT);
+      if(d.names && !d.names[pid]){ if(was){ joined=false; stop(); renderJoin('The host removed you from the game.'); return; } send({t:'hello',name}); }
+      render(); });
+    return c;
+  });
+  ping=setInterval(()=>{ send({t:'ping'}); if(!clients.some(c=>c.connected)) st('Reconnecting…'); },15000);
+  lostT=setTimeout(()=>{ if(!state) st('Still looking for game '+code+'. Is the big screen open with this code?'); },8000);
 }
-function later(){ clearTimeout(retry); retry=setTimeout(()=>{ if(joined) connect(); },2500); }
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden && joined && (!conn||!conn.open)) connect(); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && joined){ if(!clients.some(c=>c.connected)) connect(); else send({t:'hello',name}); } });
 if(code && name && new URLSearchParams(location.search).get('code')===null){ joined=true; connect(); render(); } else renderJoin();
 
 const cv=$('#snow'),cx=cv.getContext('2d');let W,H,fl=[];

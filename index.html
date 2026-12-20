@@ -95,7 +95,7 @@ input[type=text],input[type=number]{font:inherit;font-size:18px;padding:10px 12p
 </div>
 <div class="modal" id="modal"><div class="card" id="card"></div></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.17.0/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const DATA = {"rounds": [[{"name": "Name That Ski Resort ⛷️", "clues": [["MAP:camel", "KWFpbmF2bHlzbm5lUCgga2NhYmxlbWFD", "a3JhcCByZXRhdyByb29kbmkgdG5haWcgYSBzYWggdGkgZG5hICxwbXVoIHMnbGFtaW5hIG5hIGVraWwgZGVwYWhzIG5pYXRudW9tIGEgcm9mIGRlbWFuIHNpIHRyb3NlciBzb25vY29QIHNpaFQ="], ["MAP:blue", "KWFpbmF2bHlzbm5lUCggbmlhdG51b00gZXVsQg==", "cm9sb2MgYSBzaSBlbWFuIHN0aSBkbmEgLHBvcmQgbGFjaXRyZXYgdHNlZ2dpYiBzJ2V0YXRzIGVodCBzYWggdHJvc2VyIGFpbmF2bHlzbm5lUCBzaWhU"], ["MAP:kill", "KXRub21yZVYoIG5vdGduaWxsaUs=", "J3RzYUUgZWh0IGZvIHRzYWVCIGVoVCcgZGVtYW5rY2luIHNpIHRuYWlnIHRub21yZVYgc2loVA=="], ["MAP:stowe", "KXRub21yZVYoIGV3b3RT", "a2FlcCB0c2VsbGF0IHMnZXRhdHMgZWh0ICxkbGVpZnNuYU0gdG51b00gbm8gc3RpcyB0cm9zZXIgdG5vbXJlViBzaWhU"], ["MAP:steam", "KW9kYXJvbG9DKCB0YW9ibWFldFM=", "ZXNhYiBzdGkgdGEgbndvdCB5b2J3b2MgYSBzYWggZG5hICdyZWR3b1AgZW5nYXBtYWhDJyBlc2FyaHAgZWh0IGRla3JhbWVkYXJ0IHRyb3NlciBvZGFyb2xvQyBzaWhU"]]}, {"name": "Winter Down Under 🦘", "clues": [["In Australia, these three months are winter", "dHN1Z3VBIGRuYSB5bHVKICxlbnVK", ""], ["Many Aussies and Kiwis throw a cold-weather 'Christmas in ___' party mid-year", "eWx1Sg==", ""], ["Queenstown, home of ski areas Coronet Peak and The Remarkables, is in this country", "ZG5hbGFlWiB3ZU4=", ""], ["The ski resorts of Chile and Argentina are in this long mountain range", "c2VkbkEgZWhU", ""], ["Australia's tallest mountain sits in the Snowy Mountains and is named after a Polish hero", "b2t6c3VpY3NvSyB0bnVvTQ==", ""]]}, {"name": "Snow Science ❄️", "clues": [["Every snowflake crystal has this many sides or arms", "eGlT", ""], ["This is the word for a big slide of snow rushing down a mountain", "ZWhjbmFsYXZhIG5B", ""], ["Water freezes at this temperature in Fahrenheit", "KUPCsDAoIEbCsDIz", ""], ["This icy wintry mix of frozen raindrops bounces when it hits the ground", "dGVlbFM=", ""], ["Every snowflake starts growing around a tiny speck of this, often floating in the air", "KW5lbGxvcCBybyggdHN1RA==", ""]]}, {"name": "Hot Drinks & Cozy Food ☕", "clues": [["Marshmallows love to float on top of this mug of goodness", "KWFvY29jIHRvaCggZXRhbG9jb2hjIHRvSA==", ""], ["This Swiss dish has you dip bread into a pot of melted cheese", "ZXVkbm9G", ""], ["Hot spiced wine sold at German Christmas markets goes by this name", "KWVuaXcgZGVsbHVtKCBuaWV3aMO8bEc=", ""], ["This espresso drink topped with milk foam is named after the brown robes of Capuchin monks", "b25pY2N1cHBhQw==", ""], ["\"Here we come a-___ing\": this hot spiced cider punch has a name meaning 'be well'", "bGlhc3NhVw==", ""]]}, {"name": "Winter Movies & Songs 🎬", "clues": [["\"Let it go, let it go!\" is the big song from this Disney movie", "bmV6b3JG", ""], ["In this 1990 movie, 8-year-old Kevin gets left behind at Christmas", "ZW5vbEEgZW1vSA==", ""], ["\"Dashing through the snow, in a one-horse open sleigh\"", "c2xsZUIgZWxnbmlK", ""], ["This 1993 movie is about Jamaica's first Olympic bobsled team", "c2duaW5udVIgbG9vQw==", ""], ["In 'The Polar Express', the boy picks this small item as the first gift of Christmas", "bGxlYiBoZ2llbHMgQQ==", ""]]}, {"name": "Cold Animals 🐧", "clues": [["These tuxedo-wearing birds can't fly but are great swimmers in Antarctica", "c25pdWduZVA=", ""], ["The largest land carnivore, this Arctic animal is a strong swimmer", "cmFlYiByYWxvUA==", ""], ["Bears and groundhogs do this to snooze through winter", "ZXRhbnJlYmlI", ""], ["This 'unicorn of the sea' has a long spiral tusk that's actually a tooth", "bGFod3JhTg==", ""], ["Polar bear fur looks white, but their skin underneath is this color", "a2NhbEI=", ""]]}], [{"name": "Zoom Out: Ski Maps 2 🗺️", "clues": [["MAP:snow", "KXRub21yZVYoIHdvblMgdG51b00=", "ZW1hbiBzdGkgbmkgdGhnaXIgZmZ1dHMgZXRpaHcgZWh0IHNhaCB0cm9zZXIgdG5vbXJlViBucmVodHVvcyBzaWhU"], ["MAP:heav", "KWFkYXZlTi9haW5yb2ZpbGFDKCB5bG5ldmFlSA==", "ZXZvYmEgeWtzIGVodCBla2lsIHNkbnVvcyBlbWFuIHN0aSBkbmEgLGVvaGFUIGVrYUwgZm8gc3dlaXYgZWd1aCBodGl3IHNldGF0cyBvd3Qgc2VsZGRhcnRzIHRyb3NlciBzaWhU"], ["MAP:pali", "KWFpbnJvZmlsYUMoIGVvaGFUIHNlZGFzaWxhUA==", "eWVsbGFWIHdhdXFTICxlbWFuIGRsbyBzdGkgcmVkbnUgc2NpcG15bE8gcmV0bmlXIDA2OTEgZWh0IGRldHNvaCB0cm9zZXIgYWlucm9maWxhQyBzaWhU"], ["MAP:trem", "KWNlYmV1USggdG5hbGJtZXJUIHRub00=", "J25pYXRudW9tIGduaWxibWVydCcgc25hZW0gZW1hbiBzdGkgZG5hICxlZ2FsbGl2IGVlcmYtcmFjIGx1ZnJvbG9jIGEgc2FoIHRyb3NlciBjZWJldVEgc2loVA=="], ["MAP:cham", "KWVjbmFyRiggeGlub21haEM=", "NDI5MSBuaSBzY2lwbXlsTyByZXRuaVcgdHNyaWYgeXJldiBlaHQgZGV0c29oIGNuYWxCIHRub00gd29sZWIgbndvdCBoY25lckYgc2loVA=="]]}, {"name": "Winter Olympics 🥇", "clues": [["This sport uses brooms to sweep stones across the ice", "Z25pbHJ1Qw==", ""], ["The 2026 Winter Olympics were hosted by Milan and this Italian mountain town", "b3p6ZXBtQSdkIGFuaXRyb0M=", ""], ["In this event, athletes cross-country ski and stop to shoot rifles at targets", "bm9saHRhaUI=", ""], ["This American snowboarder nicknamed 'The Flying Tomato' won three halfpipe golds", "ZXRpaFcgbnVhaFM=", ""], ["In this sled race, athletes lie on their backs and zoom feet-first", "ZWd1TA==", ""]]}, {"name": "Winter Traditions Around the World 🕯️", "clues": [["Every February 2nd, this Pennsylvania groundhog predicts whether spring is coming early", "bGloUCB5ZW53YXR1c3hudVA=", ""], ["This Jewish festival of lights lasts eight nights", "aGFra3VuYUg=", ""], ["Red envelopes, dumplings and dragon dances mark this holiday that usually falls in January or February", "KXJhZVkgd2VOIGVzZW5paEMoIHJhZVkgd2VOIHJhbnVM", ""], ["People run into freezing water on New Year's Day in this event named after an Arctic animal", "ZWdudWxQIHJhZUIgcmFsb1AgQQ==", ""], ["On December 13th in Sweden, a girl wears a crown of candles to celebrate this saint", "KXlhRCBzJ3ljdUwgLnRTKCBhaWN1TCB0bmlhUw==", ""]]}, {"name": "Coldest Places on Earth 🥶", "clues": [["The South Pole is on this continent", "YWNpdGNyYXRuQQ==", ""], ["This is the coldest U.S. state", "YWtzYWxB", ""], ["This huge, famously frigid region makes up most of Russia", "YWlyZWJpUw==", ""], ["Despite its name, this giant island is mostly covered by an ice sheet", "ZG5hbG5lZXJH", ""], ["The coldest air temperature ever measured, about -128°F, was at this Russian Antarctic station named after a spaceship", "bm9pdGF0UyBrb3Rzb1Y=", ""]]}, {"name": "Ice Ice Baby 🧊", "clues": [["These pointy spikes of ice hang off roofs in winter", "c2VsY2ljSQ==", ""], ["This rapper had a #1 hit in 1990 with 'Ice Ice Baby'", "ZWNJIGFsbGluYVY=", ""], ["The Titanic sank in 1912 after hitting one of these", "Z3JlYmVjaSBuQQ==", ""], ["This frozen treat on a stick was invented by an 11-year-old who left his soda outside overnight", "ZWxjaXNwb1AgZWhU", ""], ["About this fraction of an iceberg sticks out above the water", "KSUwMSggaHRuZXQtZW5vIHR1b2JB", ""]]}, {"name": "Winter Words ✏️", "clues": [["Gloves where all your fingers share one pocket", "c25ldHRpTQ==", ""], ["Rearrange the letters of OWNS to get this white stuff", "d29uUw==", ""], ["This Danish word means the cozy, candlelit, warm feeling of winter", "ZWdneUg=", ""], ["The shortest day of the year, around December 21st, is called this", "ZWNpdHNsb3MgcmV0bml3IGVoVA==", ""], ["This word means both a thin icy coating on grass and the sweet stuff on a cake", "Z25pdHNvckY=", ""]]}]], "maps": {"camel": [41.0478, -75.3505], "blue": [40.8154, -75.512], "kill": [43.6113, -72.8111], "stowe": [44.5264, -72.797], "steam": [40.4592, -106.7798], "snow": [42.9638, -72.9076], "heav": [38.929, -119.931], "pali": [39.1892, -120.2394], "trem": [46.2198, -74.5614], "cham": [45.9344, 6.8459]}, "final": {"cat": "Jolly Old Saint Nick 🎅", "clue": "In the 1930s, this soda company's holiday ads helped make the jolly Santa in a red suit famous", "answer": "YWxvQy1hY29D"}};
@@ -110,7 +110,7 @@ const KEY = 'winter-jeoparty-v1';
 let S;
 function fresh(){ return {code:(S&&S.code)||null, players:[], round:0, done:[[],[]], dd:[pickDD(1),pickDD(2)], final:{stage:0,wagers:{},marks:{}}, started:false}; }
 function pickDD(n){ const s=new Set(); while(s.size<n){ const c=Math.floor(Math.random()*6), r=1+Math.floor(Math.random()*4); if(![...s].some(x=>x.split(',')[0]==c)) s.add(c+','+r);} return [...s]; }
-function newGame(){ const keep=S.players.filter(p=>p.pid&&conns.get(p.pid)).map(p=>({name:p.name,score:0,pid:p.pid})); S=fresh(); S.players=keep; save(); render(); sendAll(); }
+function newGame(){ const keep=S.players.filter(p=>p.pid&&conns.has(p.pid)).map(p=>({name:p.name,score:0,pid:p.pid})); S=fresh(); S.players=keep; save(); render(); sendAll(); }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 try{ S = JSON.parse(localStorage.getItem(KEY)) || fresh(); }catch(e){ S = fresh(); }
 
@@ -162,58 +162,65 @@ function renderSetup(app){
 function drawChips(){
   const c=$('#chips'); if(!c) return;
   c.innerHTML = S.players.length ? S.players.map((p,i)=>`<span class="chip${p.pid?' phone':''}">${esc(p.name)}<button class="soft" data-i="${i}" aria-label="Remove ${esc(p.name)}">✕</button></span>`).join('') : '<span class="small">Waiting for players to join…</span>';
-  c.querySelectorAll('button').forEach(b=>b.onclick=()=>{ const p=S.players.splice(+b.dataset.i,1)[0]; if(p&&p.pid&&conns.get(p.pid)) try{conns.get(p.pid).send({t:'kicked'})}catch(e){} save(); drawChips(); });
+  c.querySelectorAll('button').forEach(b=>b.onclick=()=>{ S.players.splice(+b.dataset.i,1); save(); drawChips(); sendAll(); });
 }
 
-// ---------- phone buzzers (PeerJS: phones talk straight to this screen, no accounts) ----------
-const conns = new Map(); let peer=null, netStatus='Starting the buzzer room…', tries=0;
+// ---------- phone buzzers: phones and this screen meet on public MQTT relays (no accounts) ----------
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const conns = new Map();   // pid -> last time we heard from that phone
+let clients=[], netStatus='Starting the buzzer room…', seq=0;
 const BZ = {armed:false, n:0, order:[]};   // order = list of player pids
 function joinURL(){ const base = location.href.replace(/[#?].*$/,'').replace(/index\.html$/,''); return base + 'join.html?code=' + (S.code||''); }
 function randCode(){ const A='ABCDEFGHJKMNPQRSTUVWXYZ'; let c=''; for(let i=0;i<4;i++) c+=A[Math.floor(Math.random()*A.length)]; return c; }
-function setNet(t){ netStatus=t; const e=$('#netst'); if(e) e.textContent=t; const j=$('#joinchip'); if(j) j.textContent = '📱 Code ' + (S.code||'…') + (peer&&peer.open?'':' ⚠'); }
+function live(){ const now=Date.now(); for(const [k,t] of conns) if(now-t>45000) conns.delete(k); return conns.size; }
+function anyUp(){ return clients.some(c=>c.connected); }
+function setNet(t){ if(t) netStatus=t; const e=$('#netst'); if(e) e.textContent=netStatus; const j=$('#joinchip'); if(j) j.textContent = '📱 Code ' + (S.code||'…') + (anyUp()?'':' ⚠'); }
+function okNet(){ setNet(anyUp() ? 'Buzzer room is open ✓ ('+live()+' phones connected)' : 'Connecting the buzzer room…'); }
+function topic(d){ return 'wjparty/'+S.code+'/'+d; }
 function netStart(){
-  if(!window.Peer){ setNet('Buzzers need internet (couldn\'t load). You can still play by shouting!'); return; }
+  if(!window.mqtt){ setNet('Buzzers need internet (couldn\'t load). You can still play by shouting!'); return; }
   if(!S.code){ S.code=randCode(); save(); }
-  try{ if(peer) peer.destroy(); }catch(e){}
-  peer = new Peer('wjparty-'+S.code.toLowerCase(), {debug:0});
-  peer.on('open',()=>{ tries=0; setNet('Buzzer room is open ✓ ('+conns.size+' phones connected)'); });
-  peer.on('connection',c=>{
-    c.on('data',d=>onData(c,d));
-    c.on('close',()=>{ if(c.pid && conns.get(c.pid)===c) conns.delete(c.pid); setNet('Buzzer room is open ✓ ('+conns.size+' phones connected)'); });
+  clients = BROKERS.map(u=>{
+    const c = mqtt.connect(u,{clientId:'wjh_'+Math.random().toString(36).slice(2,10),clean:true,reconnectPeriod:2000,connectTimeout:8000,keepalive:30});
+    c.on('connect',()=>{ c.subscribe(topic('up'),{qos:0}); okNet(); sendAll(); });
+    c.on('close',okNet); c.on('error',()=>{});
+    c.on('message',(t,m)=>{ let d; try{ d=JSON.parse(m.toString()); }catch(e){ return; } onData(d); });
+    return c;
   });
-  peer.on('disconnected',()=>{ try{ peer.reconnect(); }catch(e){} });
-  peer.on('error',e=>{
-    if(e.type==='unavailable-id'){ if(++tries>4){ S.code=randCode(); save(); tries=0; if(!S.started) render(); } setNet('Re-opening the buzzer room…'); setTimeout(netStart,3000); }
-    else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'||e.type==='socket-closed'){ setNet('Buzzer room lost its connection, retrying…'); setTimeout(netStart,4000); }
-  });
-  setNet(netStatus);
+  setInterval(()=>{ okNet(); }, 10000);
+  setInterval(()=>{ sendAll(); }, 15000);   // keep phones that just woke up in sync
+  okNet();
 }
-function onData(c,d){
-  if(!d || typeof d!=='object') return;
-  if(d.t==='hello' && typeof d.pid==='string'){
+const seen=new Set();
+function onData(d){
+  if(!d || typeof d!=='object' || typeof d.pid!=='string') return;
+  const key=d.mid; if(key){ if(seen.has(key)) return; seen.add(key); if(seen.size>2000) seen.clear(); }  // same message arrives once per relay
+  const first = !conns.has(d.pid); conns.set(d.pid, Date.now());
+  if(d.t==='hello' || d.t==='ping'){
     const name=String(d.name||'').trim().slice(0,20)||'Player';
-    c.pid=d.pid; const old=conns.get(d.pid); if(old && old!==c) try{old.close()}catch(e){}
-    conns.set(d.pid,c);
-    let p=S.players.find(x=>x.pid===d.pid) || S.players.find(x=>!x.pid && x.name.toLowerCase()===name.toLowerCase());
-    if(p){ p.pid=d.pid; p.name=name; } else S.players.push({name,score:0,pid:d.pid});
-    save(); setNet('Buzzer room is open ✓ ('+conns.size+' phones connected)');
-    if(!S.started) drawChips(); else if(!$('#modal').classList.contains('on')) render(); else refreshScores();
-    sendAll();
-  } else if(d.t==='buzz' && c.pid && BZ.armed && d.n===BZ.n && !BZ.order.includes(c.pid) && S.players.some(p=>p.pid===c.pid)){
-    BZ.order.push(c.pid); if(BZ.order.length===1) ding(); drawBuzz(); sendAll();
+    let p=S.players.find(x=>x.pid===d.pid);
+    if(!p && d.t==='hello'){ p=S.players.find(x=>!x.pid && x.name.toLowerCase()===name.toLowerCase()); if(p) p.pid=d.pid; else S.players.push(p={name,score:0,pid:d.pid}); }
+    if(p && d.t==='hello' && p.name!==name) p.name=name;
+    save(); okNet();
+    if(d.t==='hello'||first){ if(!S.started) drawChips(); else if(!$('#modal').classList.contains('on')) render(); }
+    if(d.t==='hello') sendAll();
+  } else if(d.t==='buzz' && BZ.armed && d.n===BZ.n && !BZ.order.includes(d.pid) && S.players.some(p=>p.pid===d.pid)){
+    BZ.order.push(d.pid); if(BZ.order.length===1) ding(); drawBuzz(); sendAll();
   }
 }
 function pname(pid){ const p=S.players.find(x=>x.pid===pid); return p?p.name:'?'; }
 function sendAll(){
-  const order=BZ.order.map(pname);
-  for(const [pid,c] of conns){ const p=S.players.find(x=>x.pid===pid); if(!c.open) continue;
-    try{ c.send({t:'state', armed:BZ.armed, n:BZ.n, order, mine:BZ.order.indexOf(pid), name:p?p.name:null, score:p?p.score:0, started:!!S.started}); }catch(e){} }
+  if(!clients.length || !S.code) return;
+  const names={}, scores={};
+  S.players.forEach(p=>{ if(p.pid){ names[p.pid]=p.name; scores[p.pid]=p.score; } });
+  const msg=JSON.stringify({t:'state', seq:++seq, at:Date.now(), armed:BZ.armed, n:BZ.n, order:BZ.order, names, scores, started:!!S.started});
+  for(const c of clients) if(c.connected) try{ c.publish(topic('down'), msg, {qos:0, retain:true}); }catch(e){}
 }
 function openBuzzers(){ BZ.n++; BZ.order=[]; BZ.armed=true; drawBuzz(); sendAll(); }
 function closeBuzzers(){ BZ.armed=false; BZ.order=[]; BZ.n++; sendAll(); }
 function drawBuzz(){
   const b=$('#buzzbox'); if(!b) return;
-  if(!conns.size){ b.innerHTML='<span class="net">No phones connected, so buzz in out loud!</span>'; return; }
+  if(!live()){ b.innerHTML='<span class="net">No phones connected, so buzz in out loud!</span>'; return; }
   const names=BZ.order.map(pname);
   b.innerHTML = names.length ? `First to buzz: <b>${esc(names[0])}</b>${names.length>1?` <span class="net">then ${names.slice(1).map(esc).join(', ')}</span>`:''} <button class="soft" id="rebz" style="min-height:34px;padding:2px 12px;font-size:15px;margin-left:8px">Reset buzzers</button>`
     : (BZ.armed ? '🔔 Buzzers are open…' : 'Buzzers locked');
