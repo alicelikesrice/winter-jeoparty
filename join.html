@@ -98,7 +98,7 @@ function render(){
   if(s){ mine=ord.indexOf(pid);
     if(!inGame) label='Joining…';
     else if(myTurn) label='Your turn!';
-    else if(mine>=0){ label = 'Buzzed! #'+(mine+1); }
+    else if(mine>=0){ label = (s.done || (s.last && s.last.pid===pid)) ? 'Wait for the next clue…' : 'Buzzed! #'+(mine+1)+' in line'; }
     else if(s.armed && sentFor!==s.n){ label='BUZZ!'; live=true; }
     else if(s.armed) label='Buzzed!';
     else label = s.started ? 'Wait for the next clue…' : 'You\'re in! Waiting for the game to start…';

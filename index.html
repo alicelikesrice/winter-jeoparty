@@ -230,7 +230,7 @@ function judge(guess, acc){ const g=norm(guess); if(!g) return false; const gt=g
   for(const k0 of acc.split('|')){ const k=norm(k0); if(!k) continue; const kt=k.split(' '), kk=k.replace(/ /g,'');
     if(g===k || (' '+g+' ').includes(' '+k+' ')) return true;
     if(k.includes(g) && g.length>=Math.max(3,k.length*0.6)) return true;
-    const tol = kk.length>=13?3:kk.length>=8?2:kk.length>=4?1:0;
+    const tol = /^[0-9]+$/.test(kk) ? 0 : kk.length>=13?3:kk.length>=8?2:kk.length>=3?1:0;
     if(lev(g.replace(/ /g,''),kk)<=tol) return true;
     for(let i=0;i+kt.length<=gt.length;i++) if(lev(gt.slice(i,i+kt.length).join(''),kk)<=tol) return true;
   } return false; }
