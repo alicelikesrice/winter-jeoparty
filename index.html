@@ -557,13 +557,18 @@ function uphill(fc){ let x=0,y=0; for(const f of fc.features){ if(f.properties.k
 // final zoomed-out view: centred on the resort and sized to it (so neighbouring resorts don't shrink it)
 function wideView(key){ const [lat,lon,km]=TRAILBOX[key]; const w=(document.getElementById('map')||{}).clientWidth||800;
   return {center:[lon,lat], zoom:Math.min(15, Math.log2(78271*Math.cos(lat*Math.PI/180)*w/(km*1000*1.6)))}; }
+// each peek zooms out a bit more, sized to this resort, ending on the whole-resort view (never zooms past it)
+const GL_REL=[2.6,2.1,1.3,0.6,0], GL_MOVE=[0,0,0.35,0.7,1];
+function glStep(m,key,s){ const w=wideView(key), t=GL_MOVE[s];
+  let z=Math.min(16.3-0.3*s, w.zoom+GL_REL[s]); if(s===0) z=Math.max(z,w.zoom+1.6);
+  return {zoom:Math.max(z,w.zoom), center:[m[1]+(w.center[0]-m[1])*t, m[0]+(w.center[1]-m[0])*t]}; }
 function startMap(m, key){
   mapInfo=m; mapKey=key; step=0;
   const fc = key ? loadTrailCache(key) : null;
   gl = !!fc && glOK(); BEAR = fc ? uphill(fc) : 0;
   if(gl){
     try{
-      map = new maplibregl.Map({container:'map', style:trailStyle(prepNames(fc,key,[m[1],m[0]])), center:[m[1],m[0]], zoom:GL_ZOOMS[0], pitch:0, attributionControl:false, dragRotate:false, scrollZoom:false, doubleClickZoom:false, boxZoom:false, keyboard:false, maxPitch:70});
+      map = new maplibregl.Map({container:'map', style:trailStyle(prepNames(fc,key,[m[1],m[0]])), center:[m[1],m[0]], zoom:glStep(m,key,0).zoom, pitch:0, attributionControl:false, dragRotate:false, scrollZoom:false, doubleClickZoom:false, boxZoom:false, keyboard:false, maxPitch:70});
       map.addControl(new maplibregl.AttributionControl({compact:true, customAttribution:'Trails © OpenStreetMap contributors · Terrain: Mapterhorn · Base: OpenFreeMap'}));
       map.on('load',()=>{ setNames(NAME_SHARE[step],false); try{ map.setTerrain({source:'dem', exaggeration:1.4}); }catch(e){} document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(e=>e.classList.remove('maplibregl-compact-show')); });
       map.on('error',()=>{});
@@ -577,7 +582,7 @@ function startMap(m, key){
   }
   paint();
   $('#zoom').onclick=()=>{ if(step<ZOOMS.length-1){ step++;
-    if(gl){ const br = step>=2 ? BEAR : 0; if(step===ZOOMS.length-1) map.easeTo(Object.assign(wideView(mapKey),{pitch:GL_PITCH[step],bearing:br,duration:1400})); else map.easeTo({center:[m[1],m[0]], zoom:GL_ZOOMS[step], pitch:GL_PITCH[step], bearing:br, duration:1200}); }
+    if(gl){ const br = step>=2 ? BEAR : 0; map.easeTo(Object.assign(glStep(m,mapKey,step),{pitch:GL_PITCH[step],bearing:br,duration:1300})); }
     else map.flyTo([m[0],m[1]],ZOOMS[step],{duration:1});
     if(gl) setNames(NAME_SHARE[step],false);
     paint(); } };
