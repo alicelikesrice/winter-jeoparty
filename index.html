@@ -541,7 +541,7 @@ function startMap(m, key){
 function paint(){
   const r=PEEP[step];
   if(!gl && step>=1 && pistes && !map.hasLayer(pistes)) pistes.addTo(map);
-  $('#peep').style.background = r>=200 ? 'transparent' : `radial-gradient(circle at 50% 50%, transparent ${r}%, rgba(11,26,51,.96) ${r+6}%)`;
+  $('#peep').style.background = r>=200 ? 'transparent' : `radial-gradient(circle at 50% 50%, transparent ${r}%, rgb(11,26,51) ${r+6}%)`;
   $('#steps').textContent = `Peek ${step+1} of ${ZOOMS.length}` + (step===ZOOMS.length-1?' (all zoomed out!)':'');
   if(step===ZOOMS.length-1) $('#zoom').disabled=true;
 }
