@@ -79,6 +79,8 @@ input[type=text],input[type=number]{font:inherit;font-size:18px;padding:10px 12p
 .buzzbox{background:rgba(255,255,255,.14);border-radius:16px;padding:10px 14px;margin:8px auto;max-width:700px;font-size:20px}
 .buzzbox b{color:var(--gold);font-size:28px}
 .judge .j.first{outline:3px solid var(--gold)}
+.jm{font-size:15px;min-height:1.2em;margin:2px 0 4px;color:var(--gold)}
+.judge .jc{padding:4px 10px;min-height:36px;font-size:16px}
 .net{font-size:13px;opacity:.7}
 @media(max-width:700px){.board{gap:5px}.cat{min-height:70px;padding:6px 3px}.cat::before{display:none}}
 @media(prefers-reduced-motion:reduce){#snow{display:none}.dd{animation:none}}
@@ -305,14 +307,18 @@ function showClue(ctx){
   }
   h += `<div class="buzzbox" id="buzzbox"></div>`;
   h += `<div id="after" hidden><div class="ans">${esc(un(q[1]))}</div>
-     <div class="judge">${(ctx.isDD?[ctx.ddPlayer]:S.players.map((_,i)=>i)).map(i=>`<div class="j" id="j${i}"><b>${esc(S.players[i].name)}</b><button class="good" data-i="${i}" data-m="1">✓ Right</button> <button class="bad" data-i="${i}" data-m="-1">✗ Wrong</button></div>`).join('')}</div>
+     <div class="judge">${(ctx.isDD?[ctx.ddPlayer]:S.players.map((_,i)=>i)).map(i=>`<div class="j" id="j${i}"><b>${esc(S.players[i].name)} · <span class="js" id="js${i}">${fmt(S.players[i].score)}</span></b><div class="jm" id="jm${i}"></div><button class="good" data-i="${i}" data-m="1">✓ Right</button> <button class="bad" data-i="${i}" data-m="-1">✗ Wrong</button> <button class="soft jc" data-i="${i}" data-m="0" title="Clear" aria-label="Clear mark for ${esc(S.players[i].name)}">↺</button></div>`).join('')}</div>
      <div class="row"><button class="pink" id="back">Back to the board ❄</button></div></div>`;
   showModal(h);
   if(isMap) startMap(DATA.maps[q[0].slice(4)]);
   const reveal=()=>{ $('#after').hidden=false; $('#show').hidden=true; if(isMap) finishMap(); };
-  const mark=(i,m,auto)=>{ const prev=ctx.marks[i]||0; const nm = (!auto && prev===m) ? 0 : m;  // tap again to undo
+  // ✓ / ✗ set the mark (switching is fine); ↺ clears it. Points always follow the current mark.
+  const mark=(i,m)=>{ const prev=ctx.marks[i]||0, nm=m;
     S.players[i].score += (nm-prev)*amt; ctx.marks[i]=nm;
-    const j=$('#j'+i); if(j){ j.classList.toggle('right',nm===1); j.classList.toggle('wrong',nm===-1); } save(); sendAll(); };
+    const j=$('#j'+i); if(j){ j.classList.toggle('right',nm===1); j.classList.toggle('wrong',nm===-1); }
+    const sc=$('#js'+i); if(sc) sc.textContent=fmt(S.players[i].score);
+    const jm=$('#jm'+i); if(jm) jm.textContent = nm===1 ? '+'+fmt(amt)+' added' : nm===-1 ? '−'+fmt(amt)+' taken away' : '';
+    save(); sendAll(); render(); };
   CUR={ctx, amt, acc:un(q[3]||''), mark, reveal};
   if(!ctx.isDD) openBuzzers(); else { const pid=S.players[ctx.ddPlayer].pid; if(pid) soloTurn(pid); else { closeBuzzers(); CUR={ctx,amt,acc:un(q[3]||''),mark,reveal}; drawBuzz(); } }
   $('#show').onclick=()=>{ BZ.done=true; BZ.armed=false; reveal(); drawBuzz(); sendAll(); };
