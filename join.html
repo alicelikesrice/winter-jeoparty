@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Join Winter Jeoparty</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--sky1:#dff1ff;--sky2:#b8dcf7;--navy:#1d3b72;--pink:#ff9fc0;--gold:#ffd35c;--mint:#7fe3c5;--ink:#16294f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;font-family:Fredoka,"Trebuchet MS",system-ui,sans-serif;color:var(--ink);background:linear-gradient(180deg,var(--sky1),var(--sky2) 70%,#fff);overflow-x:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:0}
+main{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:16px;min-height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}
+h1{margin:6px 0 0;font-size:clamp(30px,9vw,44px);line-height:1.05;color:var(--navy);text-shadow:0 3px 0 #fff}
+h1 span{color:var(--pink)}
+.card{background:#fff;border-radius:24px;padding:20px;box-shadow:0 6px 0 #9cc6ea;width:100%}
+input{font:inherit;font-size:22px;padding:12px 14px;border-radius:14px;border:2px solid #9cc6ea;min-height:54px;width:100%;text-align:center;color:var(--ink);background:#fff;margin:6px 0;-webkit-user-select:text;user-select:text}
+#code{text-transform:uppercase;letter-spacing:8px;font-weight:700;font-size:30px}
+button{font:inherit;cursor:pointer;border:0;border-radius:16px;padding:12px 22px;font-weight:600;font-size:20px;min-height:54px;background:var(--pink);color:#4a1530;box-shadow:0 4px 0 #d66a91;width:100%;margin-top:8px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.err{color:#b3264a;min-height:1.4em}
+#buzz{width:min(80vw,330px);aspect-ratio:1;border-radius:50%;font-size:clamp(36px,11vw,56px);font-weight:700;margin:0;background:radial-gradient(circle at 35% 30%,#fff 0 12%,#ffd1e1 30%,var(--pink) 70%);color:#4a1530;box-shadow:0 12px 0 #d66a91,0 20px 40px rgba(214,106,145,.35);touch-action:manipulation}
+#buzz:disabled{background:radial-gradient(circle at 35% 30%,#fff 0 12%,#e3eef8 40%,#b9cfe3 80%);color:#6d84a3;box-shadow:0 12px 0 #8fa9c4;font-size:clamp(22px,7vw,30px)}
+#buzz.mine{background:radial-gradient(circle at 35% 30%,#fff 0 12%,#c9f7e8 35%,var(--mint) 75%);color:#0c3d2f;box-shadow:0 12px 0 #3fae8c}
+#buzz:not(:disabled){animation:wob 1.4s ease-in-out infinite}
+@keyframes wob{50%{transform:scale(1.04)}}
+.me{display:flex;justify-content:space-between;width:100%;font-size:20px;font-weight:600;background:#fff;border-radius:18px;padding:10px 16px;box-shadow:0 4px 0 #9cc6ea}
+.me .s{color:var(--navy)}
+.first{font-size:22px;color:var(--navy)}
+.first b{font-size:30px;display:block}
+.st{font-size:14px;color:#4a6491}
+@media(prefers-reduced-motion:reduce){#snow{display:none}#buzz{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <h1>Winter Jeo<span>party</span> ❄</h1>
+  <div id="view" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:16px"></div>
+  <div class="st" id="st"></div>
+</main>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+let pid=ls.get('wjp-pid'); if(!pid){ pid=Math.random().toString(36).slice(2)+Date.now().toString(36); ls.set('wjp-pid',pid); }
+let code=(new URLSearchParams(location.search).get('code')||ls.get('wjp-code')||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);
+let name=ls.get('wjp-name')||'';
+let peer=null, conn=null, state=null, joined=false, sentFor=-1, retry=null;
+
+function st(t){ $('#st').textContent=t; }
+function renderJoin(err){
+  $('#view').innerHTML=`<div class="card"><form id="jf">
+    <div style="font-size:18px">Game code</div><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" inputmode="text" value="${esc(code)}" placeholder="ABCD">
+    <div style="font-size:18px;margin-top:8px">Your name</div><input id="nm" maxlength="20" autocomplete="nickname" value="${esc(name)}" placeholder="Snowy">
+    <div class="err" id="err">${esc(err||'')}</div><button>Join! 🧤</button></form></div>`;
+  $('#jf').onsubmit=e=>{ e.preventDefault(); code=$('#code').value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4); name=$('#nm').value.trim().slice(0,20);
+    if(code.length!==4){ $('#err').textContent='The code is 4 letters on the big screen.'; return; }
+    if(!name){ $('#err').textContent='Type your name.'; return; }
+    ls.set('wjp-code',code); ls.set('wjp-name',name); joined=true; connect(); render(); };
+}
+function render(){
+  if(!joined) return renderJoin();
+  const s=state;
+  let label='Connecting…', live=false, cls='';
+  if(s){
+    if(s.mine>=0){ label = s.mine===0 ? 'You were first! ⭐' : 'Buzzed! #'+(s.mine+1); cls = s.mine===0?'mine':''; }
+    else if(s.armed){ label='BUZZ!'; live=true; }
+    else label = s.started ? 'Wait for the next clue…' : 'You\'re in! Waiting for the game to start…';
+  }
+  const ord = s && Array.isArray(s.order) ? s.order : [];
+  $('#view').innerHTML = `<div class="me"><span>${esc(s&&s.name||name)}</span><span class="s">${s?fmt(s.score||0):''}</span></div>
+    <button id="buzz" class="${cls}" ${live?'':'disabled'}>${esc(label)}</button>
+    ${ord.length && s.mine!==0 ? `<div class="first">First to buzz<b>${esc(ord[0])}</b></div>`:''}
+    <a href="#" id="leave" class="st">Leave / change name</a>`;
+  const b=$('#buzz');
+  const go=e=>{ e.preventDefault(); if(!live||!conn||!conn.open||sentFor===s.n) return; sentFor=s.n; try{conn.send({t:'buzz',n:s.n})}catch(x){} if(navigator.vibrate) try{navigator.vibrate(60)}catch(x){} b.disabled=true; b.textContent='Buzzed!'; };
+  b.addEventListener('pointerdown',go); b.addEventListener('click',go);
+  $('#leave').onclick=e=>{ e.preventDefault(); joined=false; try{conn&&conn.close()}catch(x){} try{peer&&peer.destroy()}catch(x){} peer=null; conn=null; state=null; render(); };
+}
+const fmt=n=>(n<0?'-$':'$')+Math.abs(n).toLocaleString();
+function connect(){
+  clearTimeout(retry);
+  if(!window.Peer){ st('Could not load. Check your internet.'); return; }
+  if(!peer || peer.destroyed){ peer=new Peer({debug:0}); peer.on('error',e=>{ if(e.type==='peer-unavailable'){ st('No game found with code '+code+'. Check the big screen.'); joined=false; renderJoin('No game found with code '+code+'.'); } else { st('Connection hiccup, retrying…'); later(); } }); peer.on('disconnected',()=>{ try{peer.reconnect()}catch(x){} }); }
+  const open=()=>{
+    conn=peer.connect('wjparty-'+code.toLowerCase(),{reliable:true});
+    conn.on('open',()=>{ st('Connected ✓'); conn.send({t:'hello',pid,name}); });
+    conn.on('data',d=>{ if(!d||typeof d!=='object') return; if(d.t==='state'){ state=d; render(); } else if(d.t==='kicked'){ joined=false; renderJoin('The host removed you from the game.'); } });
+    conn.on('close',()=>{ if(joined){ st('Lost the game, reconnecting…'); state=null; render(); later(); } });
+  };
+  if(peer.open) open(); else peer.once('open',open);
+}
+function later(){ clearTimeout(retry); retry=setTimeout(()=>{ if(joined) connect(); },2500); }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && joined && (!conn||!conn.open)) connect(); });
+if(code && name && new URLSearchParams(location.search).get('code')===null){ joined=true; connect(); render(); } else renderJoin();
+
+const cv=$('#snow'),cx=cv.getContext('2d');let W,H,fl=[];
+function size(){W=cv.width=innerWidth;H=cv.height=innerHeight;fl=Array.from({length:Math.round(W/14)},()=>({x:Math.random()*W,y:Math.random()*H,r:1+Math.random()*3,s:.3+Math.random(),d:Math.random()*6}));}
+addEventListener('resize',size);size();
+(function tick(t){cx.clearRect(0,0,W,H);cx.fillStyle='rgba(255,255,255,.9)';for(const f of fl){f.y+=f.s;f.x+=Math.sin(t/1500+f.d)*.4;if(f.y>H){f.y=-5;f.x=Math.random()*W;}cx.beginPath();cx.arc(f.x,f.y,f.r,0,7);cx.fill();}requestAnimationFrame(tick);})(0);
+}
+</script>
+</body>
+</html>
