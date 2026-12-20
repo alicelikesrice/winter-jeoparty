@@ -442,6 +442,7 @@ function startView(vw){
   const VPEEP=[18,34,200,200,200], VSTEP=['A narrow look','A wider look','The full view','Turn around','Spin all the way around'];
   if(!gl){ $('#map').innerHTML='<div style="color:#fff;padding:40px">This computer can\'t draw the 3D view. Use the hint!</div>'; }
   let top={lon:vw.lon,lat:vw.lat,alt:vw.ele+30}, brg=vw.brg;
+  $('#map').style.background='linear-gradient(180deg,#4f93dc 0%,#a9d3f5 45%,#e8f4fd 60%)';
   // queryTerrainElevation is relative to the map centre's height in MapLibre 4, so add that back
   const absElev=p=>{ const q=map.queryTerrainElevation(p); return q==null?null:q+(map.transform.elevation||0); };
   // stand on the summit and look out: aim at the ground a few km away (MapLibre allows pitch up to 85°, which still shows the horizon)
