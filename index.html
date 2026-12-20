@@ -375,7 +375,7 @@ function showClue(ctx){
      ${rateUI(rid)}
      <div class="row"><button class="pink" id="back">Back to the board ❄</button></div></div>`;
   showModal(h);
-  if(isMap) startMap(DATA.maps[q[0].slice(4)]);
+  if(isMap) startMap(DATA.maps[q[0].slice(4)], q[0].slice(4));
   if(isTune) startTune(DATA.tunes[q[0].slice(5)]);
   const reveal=()=>{ $('#after').hidden=false; $('#show').hidden=true; if(isMap) finishMap(); if(isTune) tuneStep=2; };
   // ✓ / ✗ set the mark (switching is fine); ↺ clears it. Points always follow the current mark.
@@ -426,23 +426,82 @@ function startTune(t){
 // ---------- ski map reveal: start on one lift, then zoom out bit by bit ----------
 const ZOOMS=[16,16,15,14,13], PEEP=[17,30,50,200,200];
 let step=0, mapInfo=null, pistes=null;
-// Trail-map look from OpenSkiMap (open data from OpenStreetMap): runs coloured green/blue/black, lifts, mountain shading.
-// All names stay hidden until the answer is shown. Falls back to the satellite view if this computer can't draw it.
-const SKI_STYLE='https://tiles.openskimap.org/styles/terrain_v2.json';
-const GL_ZOOMS=[15.3,15,14,13,12], GL_PITCH=[0,0,30,50,55];
-let gl=false;
-function glOK(){ try{ return !!(window.maplibregl && maplibregl.supported ? maplibregl.supported() : window.maplibregl); }catch(e){ return false; } }
-function setLabels(show){
-  if(!map || !gl || !map.getStyle()) return;
-  for(const l of map.getStyle().layers) if(l.type==='symbol'||l.type==='circle') try{ map.setLayoutProperty(l.id,'visibility',show?'visible':'none'); }catch(e){}
+// Trail maps drawn in the browser from OpenStreetMap ski data (runs coloured green/blue/black, lifts),
+// on shaded mountains with trees. The data is fetched once and kept in this browser; names stay hidden until the answer.
+// Falls back to the satellite view if the data or 3D drawing isn't available.
+const TRAILBOX = {camel:[41.0489,-75.3521,1.6], blue:[40.8162,-75.5126,1.9], kill:[43.6150,-72.7950,4.0], stowe:[44.5300,-72.7880,3.0],
+  steam:[40.4560,-106.7702,3.6], snow:[42.9613,-72.9070,2.6], heav:[38.9300,-119.9250,5.0], pali:[39.1900,-120.2400,4.2],
+  trem:[46.2180,-74.5650,2.8], cham:[45.9300,6.8800,6.0]};
+const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const TRAILS = {};
+function trailKey(k){ return 'wjp-trails-v1-'+k; }
+function loadTrailCache(k){ if(TRAILS[k]) return TRAILS[k]; try{ const t=JSON.parse(localStorage.getItem(trailKey(k))); if(t&&t.features&&t.features.length){ TRAILS[k]=t; return t; } }catch(e){} return null; }
+async function fetchTrail(k){
+  if(loadTrailCache(k)) return TRAILS[k];
+  const [lat,lon,km]=TRAILBOX[k], dl=km/111, dn=km/(111*Math.cos(lat*Math.PI/180));
+  const bb=[lat-dl,lon-dn,lat+dl,lon+dn].map(x=>x.toFixed(5)).join(',');
+  const q=`[out:json][timeout:60];(way["piste:type"="downhill"](${bb});way["aerialway"](${bb}););out geom tags;`;
+  for(let i=0;i<OVERPASS.length*2;i++){
+    try{
+      const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),45000);
+      const r=await fetch(OVERPASS[i%OVERPASS.length]+'?data='+encodeURIComponent(q),{signal:ctl.signal}); clearTimeout(tm);
+      if(!r.ok) throw new Error(r.status);
+      const j=await r.json(), feats=[];
+      for(const e of j.elements||[]){ const g=e.geometry, t=e.tags||{}; if(!g||g.length<2) continue;
+        const c=g.map(p=>[+p.lon.toFixed(5),+p.lat.toFixed(5)]);
+        let kind = t.aerialway ? 'lift' : 'run'; if(kind==='lift' && /station|pylon|goods|zip_line/.test(t.aerialway)) continue;
+        const closed=c.length>3 && c[0][0]===c[c.length-1][0] && c[0][1]===c[c.length-1][1];
+        const area = kind==='run' && closed && t.area==='yes';
+        feats.push({type:'Feature',properties:{k:kind,d:kind==='lift'?t.aerialway:(t['piste:difficulty']||''),n:(t.name||t['piste:name']||'').slice(0,40)},
+          geometry: area?{type:'Polygon',coordinates:[c]}:{type:'LineString',coordinates:c}}); }
+      if(!feats.length) throw new Error('empty');
+      const fc={type:'FeatureCollection',features:feats}; TRAILS[k]=fc;
+      try{ localStorage.setItem(trailKey(k), JSON.stringify(fc)); }catch(e){}
+      return fc;
+    }catch(e){ await new Promise(r=>setTimeout(r,1500+i*1500)); }
+  }
+  return null;
 }
-function startMap(m){
-  mapInfo=m; step=0; gl=glOK();
+// warm up every resort's trail data in the background as soon as the game opens
+(async()=>{ for(const k of Object.keys(TRAILBOX)){ await fetchTrail(k); } })();
+
+const GL_ZOOMS=[15.3,15,14,13,12.2], GL_PITCH=[0,0,35,50,55];
+let gl=false, mapKey=null;
+function glOK(){ try{ return !!(window.maplibregl && (!maplibregl.supported || maplibregl.supported())); }catch(e){ return false; } }
+const DIFF_COLOR=['match',['get','d'],['novice','easy'],'#21a038',['intermediate'],'#1e5fd6',['advanced','expert','freeride','extreme'],'#111111','#1e5fd6'];
+function trailStyle(fc){
+  return { version:8,
+    glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources:{
+      dem:{type:'raster-dem',tiles:['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'],encoding:'terrarium',tileSize:512,maxzoom:17},
+      omt:{type:'vector',url:'https://tiles.openfreemap.org/planet'},
+      ski:{type:'geojson',data:fc}
+    },
+    layers:[
+      {id:'bg',type:'background',paint:{'background-color':'#f6faff'}},
+      {id:'woods',type:'fill',source:'omt','source-layer':'landcover',filter:['==',['get','class'],'wood'],paint:{'fill-color':'#7fae7a','fill-opacity':.55}},
+      {id:'water',type:'fill',source:'omt','source-layer':'water',paint:{'fill-color':'#9cc9ef'}},
+      {id:'shade',type:'hillshade',source:'dem',paint:{'hillshade-shadow-color':'#5b6f8f','hillshade-highlight-color':'#ffffff','hillshade-exaggeration':.6}},
+      {id:'roads',type:'line',source:'omt','source-layer':'transportation',filter:['in',['get','class'],['literal',['primary','secondary','tertiary','minor']]],paint:{'line-color':'#c9b9a0','line-width':1.2}},
+      {id:'run-areas',type:'fill',source:'ski',filter:['all',['==',['get','k'],'run'],['==',['geometry-type'],'Polygon']],paint:{'fill-color':DIFF_COLOR,'fill-opacity':.18}},
+      {id:'runs-casing',type:'line',source:'ski',filter:['all',['==',['get','k'],'run'],['==',['geometry-type'],'LineString']],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],11,2.5,16,9]}},
+      {id:'runs',type:'line',source:'ski',filter:['all',['==',['get','k'],'run'],['==',['geometry-type'],'LineString']],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':DIFF_COLOR,'line-width':['interpolate',['linear'],['zoom'],11,1.4,16,5]}},
+      {id:'lifts',type:'line',source:'ski',filter:['==',['get','k'],'lift'],paint:{'line-color':'#d6283f','line-width':['interpolate',['linear'],['zoom'],11,1,16,3],'line-dasharray':[2,1]}},
+      {id:'run-names',type:'symbol',source:'ski',filter:['all',['!=',['get','n'],''],['==',['geometry-type'],'LineString']],layout:{visibility:'none','symbol-placement':'line','text-field':['get','n'],'text-font':['Noto Sans Regular'],'text-size':12},paint:{'text-color':'#16294f','text-halo-color':'#fff','text-halo-width':1.5}},
+      {id:'places',type:'symbol',source:'omt','source-layer':'place',filter:['in',['get','class'],['literal',['town','village','city']]],layout:{visibility:'none','text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':15},paint:{'text-color':'#16294f','text-halo-color':'#fff','text-halo-width':2}}
+    ]};
+}
+function setLabels(show){ if(!map||!gl) return; for(const id of ['run-names','places']) try{ map.setLayoutProperty(id,'visibility',show?'visible':'none'); }catch(e){} }
+function trailBounds(fc){ let a=[180,90,-180,-90]; for(const f of fc.features){ const cs=f.geometry.type==='Polygon'?f.geometry.coordinates[0]:f.geometry.coordinates; for(const [x,y] of cs){ a[0]=Math.min(a[0],x);a[1]=Math.min(a[1],y);a[2]=Math.max(a[2],x);a[3]=Math.max(a[3],y);} } return [[a[0],a[1]],[a[2],a[3]]]; }
+function startMap(m, key){
+  mapInfo=m; mapKey=key; step=0;
+  const fc = key ? loadTrailCache(key) : null;
+  gl = !!fc && glOK();
   if(gl){
     try{
-      map = new maplibregl.Map({container:'map', style:SKI_STYLE, center:[m[1],m[0]], zoom:GL_ZOOMS[0], pitch:0, attributionControl:{compact:true}, dragRotate:false, scrollZoom:false, doubleClickZoom:false, boxZoom:false, keyboard:false, maxPitch:70});
-      map.on('styledata',()=>{ if(step<ZOOMS.length && !map.__shown) setLabels(false); });
-      map.on('load',()=>{ setLabels(false); try{ map.setTerrain({source:'terrain', exaggeration:1.4}); }catch(e){} });
+      map = new maplibregl.Map({container:'map', style:trailStyle(fc), center:[m[1],m[0]], zoom:GL_ZOOMS[0], pitch:0, attributionControl:false, dragRotate:false, scrollZoom:false, doubleClickZoom:false, boxZoom:false, keyboard:false, maxPitch:70});
+      map.addControl(new maplibregl.AttributionControl({compact:true, customAttribution:'Trails © OpenStreetMap contributors · Terrain: Mapterhorn · Base: OpenFreeMap'}));
+      map.on('load',()=>{ try{ map.setTerrain({source:'dem', exaggeration:1.4}); }catch(e){} });
       map.on('error',()=>{});
     }catch(e){ gl=false; }
   }
@@ -454,7 +513,7 @@ function startMap(m){
   }
   paint();
   $('#zoom').onclick=()=>{ if(step<ZOOMS.length-1){ step++;
-    if(gl) map.easeTo({center:[m[1],m[0]], zoom:GL_ZOOMS[step], pitch:GL_PITCH[step], duration:1200});
+    if(gl){ if(step===ZOOMS.length-1) map.fitBounds(trailBounds(fc),{padding:30,pitch:GL_PITCH[step],duration:1400,maxZoom:14}); else map.easeTo({center:[m[1],m[0]], zoom:GL_ZOOMS[step], pitch:GL_PITCH[step], duration:1200}); }
     else map.flyTo([m[0],m[1]],ZOOMS[step],{duration:1});
     paint(); } };
   $('#hintb').onclick=()=>{ $('#hint').hidden=false; $('#hintb').hidden=true; };
@@ -468,7 +527,7 @@ function paint(){
 }
 function finishMap(){
   if(!map) return; step=ZOOMS.length-1; paint();
-  if(gl){ map.__shown=true; setLabels(true); map.easeTo({center:[mapInfo[1],mapInfo[0]], zoom:12.3, pitch:50, duration:1400}); return; }
+  if(gl){ setLabels(true); const fc=loadTrailCache(mapKey); if(fc) map.fitBounds(trailBounds(fc),{padding:30,pitch:50,duration:1400,maxZoom:14}); return; }
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(map);
   map.flyTo([mapInfo[0],mapInfo[1]],12,{duration:1.2});
 }
