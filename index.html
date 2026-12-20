@@ -463,9 +463,9 @@ async function fetchTrail(k){
   return null;
 }
 // warm up every resort's trail data in the background as soon as the game opens
-(async()=>{ for(const k of Object.keys(TRAILBOX)){ await fetchTrail(k); } })();
+(async()=>{ const ks=Object.keys(TRAILBOX); for(let i=0;i<ks.length;i+=3) await Promise.all(ks.slice(i,i+3).map(fetchTrail)); })();
 
-const GL_ZOOMS=[15.3,15,14,13,12.2], GL_PITCH=[0,0,35,50,55];
+const GL_ZOOMS=[15.3,15,14,13,12.2], GL_PITCH=[0,0,35,45,50]; let BEAR=0;
 let gl=false, mapKey=null;
 function glOK(){ try{ return !!(window.maplibregl && (!maplibregl.supported || maplibregl.supported())); }catch(e){ return false; } }
 const DIFF_COLOR=['match',['get','d'],['novice','easy'],'#21a038',['intermediate'],'#1e5fd6',['advanced','expert','freeride','extreme'],'#111111','#1e5fd6'];
@@ -493,15 +493,18 @@ function trailStyle(fc){
 }
 function setLabels(show){ if(!map||!gl) return; for(const id of ['run-names','places']) try{ map.setLayoutProperty(id,'visibility',show?'visible':'none'); }catch(e){} }
 function trailBounds(fc){ let a=[180,90,-180,-90]; for(const f of fc.features){ const cs=f.geometry.type==='Polygon'?f.geometry.coordinates[0]:f.geometry.coordinates; for(const [x,y] of cs){ a[0]=Math.min(a[0],x);a[1]=Math.min(a[1],y);a[2]=Math.max(a[2],x);a[3]=Math.max(a[3],y);} } return [[a[0],a[1]],[a[2],a[3]]]; }
+// lifts in OpenStreetMap are drawn bottom→top, so their average direction points uphill: face the camera that way, like a real trail map
+function uphill(fc){ let x=0,y=0; for(const f of fc.features){ if(f.properties.k!=='lift'||f.geometry.type!=='LineString') continue; const c=f.geometry.coordinates, a=c[0], b=c[c.length-1];
+  x+=(b[0]-a[0])*Math.cos(a[1]*Math.PI/180); y+=(b[1]-a[1]); } return (x||y) ? Math.atan2(x,y)*180/Math.PI : 0; }
 function startMap(m, key){
   mapInfo=m; mapKey=key; step=0;
   const fc = key ? loadTrailCache(key) : null;
-  gl = !!fc && glOK();
+  gl = !!fc && glOK(); BEAR = fc ? uphill(fc) : 0;
   if(gl){
     try{
       map = new maplibregl.Map({container:'map', style:trailStyle(fc), center:[m[1],m[0]], zoom:GL_ZOOMS[0], pitch:0, attributionControl:false, dragRotate:false, scrollZoom:false, doubleClickZoom:false, boxZoom:false, keyboard:false, maxPitch:70});
       map.addControl(new maplibregl.AttributionControl({compact:true, customAttribution:'Trails © OpenStreetMap contributors · Terrain: Mapterhorn · Base: OpenFreeMap'}));
-      map.on('load',()=>{ try{ map.setTerrain({source:'dem', exaggeration:1.4}); }catch(e){} });
+      map.on('load',()=>{ try{ map.setTerrain({source:'dem', exaggeration:1.4}); }catch(e){} document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(e=>e.classList.remove('maplibregl-compact-show')); });
       map.on('error',()=>{});
     }catch(e){ gl=false; }
   }
@@ -513,7 +516,7 @@ function startMap(m, key){
   }
   paint();
   $('#zoom').onclick=()=>{ if(step<ZOOMS.length-1){ step++;
-    if(gl){ if(step===ZOOMS.length-1) map.fitBounds(trailBounds(fc),{padding:30,pitch:GL_PITCH[step],duration:1400,maxZoom:14}); else map.easeTo({center:[m[1],m[0]], zoom:GL_ZOOMS[step], pitch:GL_PITCH[step], duration:1200}); }
+    if(gl){ const br = step>=2 ? BEAR : 0; if(step===ZOOMS.length-1) map.fitBounds(trailBounds(fc),{padding:{top:10,bottom:10,left:10,right:10},pitch:GL_PITCH[step],bearing:br,duration:1400,maxZoom:15}); else map.easeTo({center:[m[1],m[0]], zoom:GL_ZOOMS[step], pitch:GL_PITCH[step], bearing:br, duration:1200}); }
     else map.flyTo([m[0],m[1]],ZOOMS[step],{duration:1});
     paint(); } };
   $('#hintb').onclick=()=>{ $('#hint').hidden=false; $('#hintb').hidden=true; };
@@ -527,7 +530,7 @@ function paint(){
 }
 function finishMap(){
   if(!map) return; step=ZOOMS.length-1; paint();
-  if(gl){ setLabels(true); const fc=loadTrailCache(mapKey); if(fc) map.fitBounds(trailBounds(fc),{padding:30,pitch:50,duration:1400,maxZoom:14}); return; }
+  if(gl){ setLabels(true); const fc=loadTrailCache(mapKey); if(fc) map.fitBounds(trailBounds(fc),{padding:{top:10,bottom:10,left:10,right:10},pitch:45,bearing:BEAR,duration:1400,maxZoom:15}); return; }
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(map);
   map.flyTo([mapInfo[0],mapInfo[1]],12,{duration:1.2});
 }
