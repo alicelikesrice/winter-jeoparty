@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 :root{--sky1:#dff1ff;--sky2:#b8dcf7;--ice:#eaf7ff;--navy:#1d3b72;--tile:#2f5fb3;--tile2:#3f74cf;--pink:#ff9fc0;--gold:#ffd35c;--ink:#16294f;--mint:#7fe3c5}
 *{box-sizing:border-box;min-width:0}
@@ -31,6 +32,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .cat::before{content:"";position:absolute;left:10%;right:10%;top:-7px;height:14px;background:#fff;border-radius:10px 10px 14px 14px;box-shadow:0 2px 0 #cfe6f8}
 .cell{background:linear-gradient(180deg,var(--tile2),var(--tile));color:var(--gold);border-radius:16px;min-height:clamp(62px,10vh,96px);display:flex;align-items:center;justify-content:center;font-size:clamp(22px,3vw,40px);font-weight:700;text-shadow:0 3px 0 #173a7a;box-shadow:0 5px 0 #1b3f84;cursor:pointer;border:0;padding:0}
 .cell:hover{filter:brightness(1.12)}
+.cat{cursor:pointer}
+.maplibregl-ctrl-attrib{font-size:11px}
 .cell.done{background:rgba(255,255,255,.55);box-shadow:0 5px 0 rgba(150,190,225,.6);color:transparent;text-shadow:none;cursor:default}
 .cell.done::after{content:"❄";color:#9cc6ea;font-size:28px}
 .scores{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
@@ -103,6 +106,7 @@ input[type=text],input[type=number]{font:inherit;font-size:18px;padding:10px 12p
 </div>
 <div class="modal" id="modal"><div class="card" id="card"></div></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/mqtt@5.17.0/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -131,7 +135,7 @@ function render(){
   if(S.round===2){ $('#roundName').textContent = 'Final Jeopardy'; return renderFinalBoard(app); }
   const R = DATA.rounds[S.round];
   $('#roundName').textContent = S.round===0 ? 'Jeopardy!' : 'Double Jeopardy!';
-  let h = '<div class="board">' + R.map(c=>`<div class="cat">${esc(c.name)}</div>`).join('');
+  let h = '<div class="board">' + R.map((c,ci)=>`<div class="cat" data-c="${ci}" title="Tap to put this category's clues back on the board">${esc(c.name)}</div>`).join('');
   for(let r=0;r<5;r++) for(let c=0;c<6;c++){
     const k=c+','+r, d=S.done[S.round].includes(k);
     h += `<button class="cell${d?' done':''}" data-k="${k}" ${d?'disabled aria-label="done"':''}>${d?'':'$'+vals(S.round)[r]}</button>`;
@@ -141,6 +145,8 @@ function render(){
   app.innerHTML = h;
   $('#fb').onclick=showFeedback;
   app.querySelectorAll('.cell:not(.done)').forEach(b=>b.onclick=()=>openClue(b.dataset.k));
+  app.querySelectorAll('.cat').forEach(c=>c.onclick=()=>{ const ci=c.dataset.c; if(!S.done[S.round].some(k=>k.split(',')[0]===ci)) return;
+    confirmBox('Put all the "'+R[ci].name+'" clues back on the board? (Scores stay the same.)',()=>{ S.done[S.round]=S.done[S.round].filter(k=>k.split(',')[0]!==ci); save(); render(); }); });
   bindScores(app);
   $('#next').onclick=()=>{ if(S.done[S.round].length<30 && !confirmBox('There are still clues on the board. Move on anyway?', ()=>{S.round++;save();render();sendAll();})) return; S.round++; save(); render(); sendAll(); };
   $('#reset').onclick=()=>confirmBox('Start a brand new game? Scores will be cleared.',newGame);
@@ -420,26 +426,49 @@ function startTune(t){
 // ---------- ski map reveal: start on one lift, then zoom out bit by bit ----------
 const ZOOMS=[16,16,15,14,13], PEEP=[17,30,50,200,200];
 let step=0, mapInfo=null, pistes=null;
+// Trail-map look from OpenSkiMap (open data from OpenStreetMap): runs coloured green/blue/black, lifts, mountain shading.
+// All names stay hidden until the answer is shown. Falls back to the satellite view if this computer can't draw it.
+const SKI_STYLE='https://tiles.openskimap.org/styles/terrain_v2.json';
+const GL_ZOOMS=[15.3,15,14,13,12], GL_PITCH=[0,0,30,50,55];
+let gl=false;
+function glOK(){ try{ return !!(window.maplibregl && maplibregl.supported ? maplibregl.supported() : window.maplibregl); }catch(e){ return false; } }
+function setLabels(show){
+  if(!map || !gl || !map.getStyle()) return;
+  for(const l of map.getStyle().layers) if(l.type==='symbol'||l.type==='circle') try{ map.setLayoutProperty(l.id,'visibility',show?'visible':'none'); }catch(e){}
+}
 function startMap(m){
-  mapInfo=m; step=0;
-  map = L.map('map',{zoomControl:false,attributionControl:true,dragging:true,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,zoomAnimation:true}).setView([m[0],m[1]],ZOOMS[0]);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}).addTo(map);
-  // peek 1 is just the snowy satellite photo; trail lines (and their names) join from peek 2
-  pistes = L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,opacity:.95,attribution:'Pistes © OpenSnowMap, © OpenStreetMap contributors'});
-  setTimeout(()=>map&&map.invalidateSize(),60);
+  mapInfo=m; step=0; gl=glOK();
+  if(gl){
+    try{
+      map = new maplibregl.Map({container:'map', style:SKI_STYLE, center:[m[1],m[0]], zoom:GL_ZOOMS[0], pitch:0, attributionControl:{compact:true}, dragRotate:false, scrollZoom:false, doubleClickZoom:false, boxZoom:false, keyboard:false, maxPitch:70});
+      map.on('styledata',()=>{ if(step<ZOOMS.length && !map.__shown) setLabels(false); });
+      map.on('load',()=>{ setLabels(false); try{ map.setTerrain({source:'terrain', exaggeration:1.4}); }catch(e){} });
+      map.on('error',()=>{});
+    }catch(e){ gl=false; }
+  }
+  if(!gl){
+    map = L.map('map',{zoomControl:false,attributionControl:true,dragging:true,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,zoomAnimation:true}).setView([m[0],m[1]],ZOOMS[0]);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}).addTo(map);
+    pistes = L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png',{maxZoom:18,opacity:.95,attribution:'Pistes © OpenSnowMap, © OpenStreetMap contributors'});
+    setTimeout(()=>map&&map.invalidateSize(),60);
+  }
   paint();
-  $('#zoom').onclick=()=>{ if(step<ZOOMS.length-1){ step++; map.flyTo([m[0],m[1]],ZOOMS[step],{duration:1}); paint(); } };
+  $('#zoom').onclick=()=>{ if(step<ZOOMS.length-1){ step++;
+    if(gl) map.easeTo({center:[m[1],m[0]], zoom:GL_ZOOMS[step], pitch:GL_PITCH[step], duration:1200});
+    else map.flyTo([m[0],m[1]],ZOOMS[step],{duration:1});
+    paint(); } };
   $('#hintb').onclick=()=>{ $('#hint').hidden=false; $('#hintb').hidden=true; };
 }
 function paint(){
   const r=PEEP[step];
-  if(step>=1 && pistes && !map.hasLayer(pistes)) pistes.addTo(map);
+  if(!gl && step>=1 && pistes && !map.hasLayer(pistes)) pistes.addTo(map);
   $('#peep').style.background = r>=200 ? 'transparent' : `radial-gradient(circle at 50% 50%, transparent ${r}%, rgba(11,26,51,.96) ${r+6}%)`;
   $('#steps').textContent = `Peek ${step+1} of ${ZOOMS.length}` + (step===ZOOMS.length-1?' (all zoomed out!)':'');
   if(step===ZOOMS.length-1) $('#zoom').disabled=true;
 }
 function finishMap(){
   if(!map) return; step=ZOOMS.length-1; paint();
+  if(gl){ map.__shown=true; setLabels(true); map.easeTo({center:[mapInfo[1],mapInfo[0]], zoom:12.3, pitch:50, duration:1400}); return; }
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(map);
   map.flyTo([mapInfo[0],mapInfo[1]],12,{duration:1.2});
 }
