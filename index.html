@@ -122,7 +122,7 @@ const KEY = 'winter-jeoparty-v1';
 let S;
 function fresh(){ return {board:pickBoard(), code:(S&&S.code)||null, players:[], round:0, done:[[],[]], dd:[pickDD(1),pickDD(2)], final:{stage:0,wagers:{},marks:{}}, started:false}; }
 function pickDD(n){ const s=new Set(); while(s.size<n){ const c=Math.floor(Math.random()*6), r=1+Math.floor(Math.random()*4); if(![...s].some(x=>x.split(',')[0]==c)) s.add(c+','+r);} return [...s]; }
-function newGame(){ const keep=S.players.filter(p=>p.pid&&conns.has(p.pid)).map(p=>({name:p.name,score:0,pid:p.pid})); S=fresh(); S.players=keep; applyBoard(); save(); render(); sendAll(); }
+function newGame(){ const keep=S.players.filter(p=>p.pid&&conns.has(p.pid)).map(p=>({name:p.name,score:0,pid:p.pid})); S=fresh(); S.players=keep; applyBoard(); save(); render(); sendAll(); warmTrails(); }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 // ---------- question bank: each New game draws a fresh board, skipping questions already played ----------
 const PKEY='wjp-played';
@@ -414,7 +414,10 @@ function showClue(ctx){
      ${rateUI(rid)}
      <div class="row"><button class="pink" id="back">Back to the board ❄</button></div></div>`;
   showModal(h);
-  if(isMap) startMap(DATA.maps[q[0].slice(4)], q[0].slice(4));
+  if(isMap){ const mk=q[0].slice(4);
+    if(loadTrailCache(mk)) startMap(DATA.maps[mk], mk);
+    else { $('#map').innerHTML='<div style="color:#fff;padding:40px;font-size:22px">Loading the trail map… ⛷️</div>'; const box=$('#map');
+      fetchTrail(mk).catch(()=>null).then(()=>{ if($('#map')===box){ box.innerHTML=''; startMap(DATA.maps[mk], mk); } }); } }
   if(isTune) startTune(DATA.tunes[q[0].slice(5)]);
   if(isView) startView(DATA.views[q[0].slice(5)]);
   const reveal=()=>{ $('#after').hidden=false; $('#show').hidden=true; if(isMap) finishMap(); if(isTune) tuneStep=2; };
@@ -551,7 +554,11 @@ async function fetchTrail(k){
   return null;
 }
 // warm up every resort's trail data in the background as soon as the game opens
-(async()=>{ const ks=Object.keys(TRAILBOX); for(let i=0;i<ks.length;i+=3) await Promise.all(ks.slice(i,i+3).map(fetchTrail)); })();
+// fetch this board's trail maps first, then the rest of the bank
+function boardMapKeys(){ return (DATA.rounds||[]).flatMap(R=>R.flatMap(c=>c.clues.map(q=>q[0]))).filter(x=>x.startsWith('MAP:')).map(x=>x.slice(4)).filter(k=>TRAILBOX[k]); }
+async function warmTrails(){ const first=boardMapKeys(), ks=[...first, ...Object.keys(TRAILBOX).filter(k=>!first.includes(k))];
+  for(let i=0;i<ks.length;i+=3) await Promise.all(ks.slice(i,i+3).map(k=>fetchTrail(k).catch(()=>null))); }
+warmTrails();
 
 const GL_ZOOMS=[15.3,15,14,13,12.2], GL_PITCH=[0,0,35,42,42]; let BEAR=0;
 let gl=false, mapKey=null;
