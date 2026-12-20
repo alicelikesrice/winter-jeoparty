@@ -635,7 +635,7 @@ function startMap(m, key){
       map = new maplibregl.Map({container:'map', style:trailStyle(prepNames(fc,key,[m[1],m[0]])), center:[m[1],m[0]], zoom:glStep(m,key,0).zoom, pitch:0, attributionControl:false, dragRotate:false, scrollZoom:false, doubleClickZoom:false, boxZoom:false, keyboard:false, maxPitch:70});
       map.addControl(new maplibregl.AttributionControl({compact:true, customAttribution:'Trails © OpenStreetMap contributors · Terrain: Mapterhorn · Base: OpenFreeMap'}));
       map.on('load',()=>{ setNames(NAME_SHARE[step],false); try{ map.setTerrain({source:'dem', exaggeration:1.4}); }catch(e){} document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(e=>e.classList.remove('maplibregl-compact-show')); });
-      map.on('error',()=>{}); window.__glmap=map;
+      map.on('error',()=>{});
     }catch(e){ gl=false; }
   }
   if(!gl){
