@@ -30,6 +30,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 .first{font-size:22px;color:var(--navy)}
 .first b{font-size:30px;display:block}
 .st{font-size:14px;color:#4a6491}
+.tmr{font-size:30px;font-weight:700;color:var(--navy)}.tmr.low{color:#d23c5a}
 .res{font-size:22px;font-weight:600;border-radius:16px;padding:10px 14px;width:100%}
 .res.ok{background:#c9f7e8;color:#0c3d2f}.res.no{background:#ffd6d6;color:#6a1010}
 textarea,#ans{font:inherit;font-size:22px}
@@ -53,7 +54,7 @@ let pid=ls.get('wjp-pid'); if(!pid){ pid=Math.random().toString(36).slice(2)+Dat
 let code=(new URLSearchParams(location.search).get('code')||ls.get('wjp-code')||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);
 let name=ls.get('wjp-name')||'';
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
-let typed={}, clients=[], state=null, joined=false, sentFor=-1, lastSeq=0, lastAt=0, ping=null, lostT=null;
+let dlKey='', deadline=0, typed={}, clients=[], state=null, joined=false, sentFor=-1, lastSeq=0, lastAt=0, ping=null, lostT=null;
 function st(t){ $('#st').textContent=t; }
 function mid(){ return pid.slice(0,6)+Math.random().toString(36).slice(2,9); }
 function send(o){ o.pid=pid; o.mid=mid(); const m=JSON.stringify(o); for(const c of clients) if(c.connected) try{ c.publish('wjparty/'+code+'/up', m, {qos:0}); }catch(e){} }
@@ -106,14 +107,14 @@ function render(){
   const last = s && s.last && s.last.pid===pid && s.n===lastN ? s.last : (s && s.last && s.last.pid===pid ? s.last : null);
   let mid='';
   if(myTurn && typed[tkey]!=='sent'){
-    mid = `<div class="card"><div style="font-size:22px;font-weight:700;color:var(--navy);margin-bottom:6px">You buzzed first! ⭐ Type your answer</div>
+    mid = `<div class="card"><div style="font-size:22px;font-weight:700;color:var(--navy);margin-bottom:6px">Your turn! ⭐ Type your answer</div><div class="tmr" id="tmr"></div>
       <form id="af"><input id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Your answer"><button>Submit answer</button></form></div>`;
   } else if(myTurn){ mid = `<div class="res">Checking your answer…</div>`; }
   else {
     const mineRes = s && s.last && s.last.pid===pid && ord.includes(pid) ? s.last : null;
     if(mineRes) mid = `<div class="res ${mineRes.ok?'ok':'no'}">${mineRes.ok?'Correct! ✓':'Not quite ✗'} <span style="font-weight:400">(“${esc(mineRes.text)}”)</span></div>`;
     else if(s && s.last && ord.length && s.names) mid = `<div class="first">${esc(s.names[s.last.pid]||'Someone')} ${s.last.ok?'got it ✓':'missed it ✗'}</div>`;
-    else if(s && s.turn && s.names && s.turn!==pid) mid = `<div class="first">${esc(s.names[s.turn]||'Someone')} is answering…</div>`;
+    if(s && s.turn && s.names && s.turn!==pid) mid += `<div class="first">${esc(s.names[s.turn]||'Someone')} is answering… <span class="tmr" id="tmr"></span></div>`;
   }
   $('#view').innerHTML = top + (myTurn&&typed[tkey]!=='sent' ? '' : `<button id="buzz" class="${cls}" ${live?'':'disabled'}>${esc(label)}</button>`) + mid + foot;
   bindLeave();
@@ -124,6 +125,7 @@ function render(){
     b.addEventListener('pointerdown',go); b.addEventListener('click',go); }
 }
 let lastN=-1;
+setInterval(()=>{ const el=document.getElementById('tmr'); if(!el) return; if(!deadline){ el.textContent=''; return; } const left=Math.max(0,Math.ceil((deadline-Date.now())/1000)); el.textContent='⏱ '+left+'s'; el.classList.toggle('low',left<=10); },250);
 function stop(){ clearInterval(ping); clearTimeout(lostT); for(const c of clients) try{ c.end(true); }catch(x){} clients=[]; }
 function connect(){
   stop(); state=null; lastSeq=0; lastAt=0;
@@ -136,7 +138,7 @@ function connect(){
     c.on('message',(t,m)=>{ let d; try{ d=JSON.parse(m.toString()); }catch(e){ return; } if(!d||d.t!=='state') return;
       // both relays deliver the same state; keep the newest
       if(typeof d.at==='number' && (d.at<lastAt || (d.at===lastAt && d.seq<=lastSeq))) return; lastAt=d.at||0; lastSeq=d.seq||0;
-      const was = state && state.names && state.names[pid]; state=d; clearTimeout(lostT);
+      const was = state && state.names && state.names[pid]; state=d; clearTimeout(lostT); if(d.turn && d.left){ const key=d.n+':'+d.turn; if(key!==dlKey){ dlKey=key; deadline=Date.now()+d.left; } else deadline=Math.min(deadline, Date.now()+d.left+1500); } else { dlKey=''; deadline=0; }
       if(d.names && !d.names[pid]){ if(was){ joined=false; stop(); renderJoin('The host removed you from the game.'); return; } send({t:'hello',name}); }
       render(); });
     return c;

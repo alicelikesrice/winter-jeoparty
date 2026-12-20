@@ -79,6 +79,7 @@ input[type=text],input[type=number]{font:inherit;font-size:18px;padding:10px 12p
 .buzzbox{background:rgba(255,255,255,.14);border-radius:16px;padding:10px 14px;margin:8px auto;max-width:700px;font-size:20px}
 .buzzbox b{color:var(--gold);font-size:28px}
 .judge .j.first{outline:3px solid var(--gold)}
+.tmr{display:inline-block;font-weight:700;font-size:26px;color:#fff;background:rgba(255,255,255,.18);border-radius:12px;padding:0 10px;margin-left:6px}.tmr.low{color:#ffb3b3}
 .jm{font-size:15px;min-height:1.2em;margin:2px 0 4px;color:var(--gold)}
 .judge .jc{padding:4px 10px;min-height:36px;font-size:16px}
 .net{font-size:13px;opacity:.7}
@@ -171,7 +172,23 @@ function drawChips(){
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 const conns = new Map();   // pid -> last time we heard from that phone
 let clients=[], netStatus='Starting the buzzer room…', seq=0;
-const BZ = {armed:false, n:0, order:[], turn:0, done:false, results:[]};   // order = list of player pids
+const BZ = {armed:false, n:0, order:[], turn:0, done:false, results:[], turnPid:null, deadline:0};
+const ANSWER_SECS = 60;
+function curTurn(){ return (!BZ.done && BZ.turn<BZ.order.length) ? BZ.order[BZ.turn] : null; }
+// a fresh 60 seconds starts each time a new player gets their turn to answer
+function syncTurn(){ const t=curTurn(); if(t!==BZ.turnPid){ BZ.turnPid=t; BZ.deadline = t ? Date.now()+ANSWER_SECS*1000 : 0; } }
+setInterval(()=>{
+  const t=curTurn(); const el=$('#tmr');
+  if(!t || !BZ.deadline){ if(el) el.textContent=''; return; }
+  const left=Math.max(0,Math.ceil((BZ.deadline-Date.now())/1000));
+  if(el){ el.textContent='⏱ '+left+'s'; el.classList.toggle('low', left<=10); }
+  if(left<=0 && CUR){
+    const i=S.players.findIndex(p=>p.pid===t);
+    BZ.results.push({pid:t,text:'(time ran out)',ok:false}); if(i>=0) CUR.mark(i,-1);
+    BZ.turn++; if(CUR.ctx.isDD){ BZ.done=true; CUR.reveal(); }
+    syncTurn(); drawBuzz(); sendAll();
+  }
+}, 250);   // order = list of player pids
 function joinURL(){ const base = location.href.replace(/[#?].*$/,'').replace(/index\.html$/,''); return base + 'join.html?code=' + (S.code||''); }
 function randCode(){ const A='ABCDEFGHJKMNPQRSTUVWXYZ'; let c=''; for(let i=0;i<4;i++) c+=A[Math.floor(Math.random()*A.length)]; return c; }
 function live(){ const now=Date.now(); for(const [k,t] of conns) if(now-t>45000) conns.delete(k); return conns.size; }
@@ -207,14 +224,14 @@ function onData(d){
     if(d.t==='hello'||first){ if(!S.started) drawChips(); else if(!$('#modal').classList.contains('on')) render(); }
     if(d.t==='hello') sendAll();
   } else if(d.t==='buzz' && BZ.armed && d.n===BZ.n && !BZ.order.includes(d.pid) && S.players.some(p=>p.pid===d.pid)){
-    BZ.order.push(d.pid); if(BZ.order.length===1) ding(); drawBuzz(); sendAll();
+    BZ.order.push(d.pid); if(BZ.order.length===1) ding(); syncTurn(); drawBuzz(); sendAll();
   } else if(d.t==='answer' && CUR && !BZ.done && d.n===BZ.n && BZ.order[BZ.turn]===d.pid){
     const i=S.players.findIndex(p=>p.pid===d.pid); if(i<0) return;
     const text=String(d.text||'').slice(0,80), ok=judge(text,CUR.acc);
     BZ.results.push({pid:d.pid,text,ok}); CUR.mark(i, ok?1:-1, true);
     if(ok){ BZ.done=true; BZ.armed=false; CUR.reveal(); }
     else { BZ.turn++; if(CUR.ctx.isDD){ BZ.done=true; CUR.reveal(); } }
-    drawBuzz(); sendAll();
+    syncTurn(); drawBuzz(); sendAll();
   } else if((d.t==='fwager'||d.t==='fanswer') && S.round===2){
     const i=S.players.findIndex(p=>p.pid===d.pid); if(i<0) return; const st=S.final; st.answers=st.answers||{};
     if(d.t==='fwager' && st.stage===0){ st.wagers[i]=Math.max(0,Math.min(Math.max(S.players[i].score,0),parseInt(d.v)||0)); const e=$('#fw'+i); if(e) e.value=st.wagers[i]; }
@@ -246,12 +263,12 @@ function sendAll(){
   const turn = (!BZ.done && BZ.turn<BZ.order.length) ? BZ.order[BZ.turn] : null;
   const last = BZ.results.length ? BZ.results[BZ.results.length-1] : null;
   let fin=null; if(S.round===2){ const st=S.final, fw={}, fa={}, fm={}; S.players.forEach((p,i)=>{ if(p.pid){ fw[p.pid]=st.wagers[i]??null; fa[p.pid]=!!(st.answers&&st.answers[i]); fm[p.pid]=st.marks[i]||0; } }); fin={stage:st.stage, cat:DATA.final.cat, wagers:fw, answered:fa, marks:fm}; }
-  const msg=JSON.stringify({t:'state', seq:++seq, at:Date.now(), armed:BZ.armed, n:BZ.n, order:BZ.order, turn, last, done:!!BZ.done, names, scores, started:!!S.started, fin});
+  const msg=JSON.stringify({t:'state', seq:++seq, at:Date.now(), left: turn&&BZ.deadline ? Math.max(0,BZ.deadline-Date.now()) : 0, armed:BZ.armed, n:BZ.n, order:BZ.order, turn, last, done:!!BZ.done, names, scores, started:!!S.started, fin});
   for(const c of clients) if(c.connected) try{ c.publish(topic('down'), msg, {qos:0, retain:true}); }catch(e){}
 }
-function openBuzzers(){ BZ.n++; BZ.order=[]; BZ.turn=0; BZ.done=false; BZ.results=[]; BZ.armed=true; drawBuzz(); sendAll(); }
-function closeBuzzers(){ BZ.armed=false; BZ.order=[]; BZ.turn=0; BZ.done=false; BZ.results=[]; BZ.n++; CUR=null; sendAll(); }
-function soloTurn(pid){ BZ.n++; BZ.armed=false; BZ.order=[pid]; BZ.turn=0; BZ.done=false; BZ.results=[]; drawBuzz(); sendAll(); }
+function openBuzzers(){ BZ.n++; BZ.order=[]; BZ.turn=0; BZ.done=false; BZ.results=[]; BZ.armed=true; syncTurn(); drawBuzz(); sendAll(); }
+function closeBuzzers(){ BZ.armed=false; BZ.order=[]; BZ.turn=0; BZ.done=false; BZ.results=[]; BZ.n++; CUR=null; syncTurn(); sendAll(); }
+function soloTurn(pid){ BZ.n++; BZ.armed=false; BZ.order=[pid]; BZ.turn=0; BZ.done=false; BZ.results=[]; syncTurn(); drawBuzz(); sendAll(); }
 function drawBuzz(){
   const b=$('#buzzbox'); if(!b) return;
   if(!live() && !BZ.order.length){ b.innerHTML='<span class="net">No phones connected, so answer out loud!</span>'; return; }
@@ -259,7 +276,7 @@ function drawBuzz(){
   const turn = (!BZ.done && BZ.turn<BZ.order.length) ? BZ.order[BZ.turn] : null;
   const waiting = BZ.order.slice(BZ.turn+1).map(pname);
   let h = res;
-  if(turn) h += `<div>⌨️ <b>${esc(pname(turn))}</b> is typing an answer…${waiting.length?` <span class="net">next up: ${waiting.map(esc).join(', ')}</span>`:''}</div>`;
+  if(turn) h += `<div>⌨️ <b>${esc(pname(turn))}</b> is typing an answer… <span id="tmr" class="tmr"></span>${waiting.length?` <span class="net">next up: ${waiting.map(esc).join(', ')}</span>`:''}</div>`;
   else if(!BZ.done) h += `<div>${BZ.armed ? (BZ.order.length?'🔔 Buzzers still open for everyone else…':'🔔 Buzzers are open…') : 'Buzzers locked'}</div>`;
   if(!BZ.done && BZ.armed===false && !CUR?.ctx.isDD) h += '';
   h += ` <button class="soft" id="rebz" style="min-height:34px;padding:2px 12px;font-size:15px;margin-top:6px">Reset buzzers</button>`;
@@ -321,7 +338,7 @@ function showClue(ctx){
     save(); sendAll(); render(); };
   CUR={ctx, amt, acc:un(q[3]||''), mark, reveal};
   if(!ctx.isDD) openBuzzers(); else { const pid=S.players[ctx.ddPlayer].pid; if(pid) soloTurn(pid); else { closeBuzzers(); CUR={ctx,amt,acc:un(q[3]||''),mark,reveal}; drawBuzz(); } }
-  $('#show').onclick=()=>{ BZ.done=true; BZ.armed=false; reveal(); drawBuzz(); sendAll(); };
+  $('#show').onclick=()=>{ BZ.done=true; BZ.armed=false; syncTurn(); reveal(); drawBuzz(); sendAll(); };
   document.querySelectorAll('.judge button').forEach(b=>b.onclick=()=>mark(+b.dataset.i,+b.dataset.m,false));
   $('#back').onclick=()=>{ S.done[S.round].push(ctx.k); save(); hideModal(); render(); };
   $('#xx').onclick=()=>{ if(!$('#after').hidden){ S.done[S.round].push(ctx.k); save(); render(); } hideModal(); };
