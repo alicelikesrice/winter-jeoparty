@@ -496,6 +496,9 @@ function trailBounds(fc){ let a=[180,90,-180,-90]; for(const f of fc.features){ 
 // lifts in OpenStreetMap are drawn bottom→top, so their average direction points uphill: face the camera that way, like a real trail map
 function uphill(fc){ let x=0,y=0; for(const f of fc.features){ if(f.properties.k!=='lift'||f.geometry.type!=='LineString') continue; const c=f.geometry.coordinates, a=c[0], b=c[c.length-1];
   x+=(b[0]-a[0])*Math.cos(a[1]*Math.PI/180); y+=(b[1]-a[1]); } return (x||y) ? Math.atan2(x,y)*180/Math.PI : 0; }
+// final zoomed-out view: centred on the resort and sized to it (so neighbouring resorts don't shrink it)
+function wideView(key){ const [lat,lon,km]=TRAILBOX[key]; const w=(document.getElementById('map')||{}).clientWidth||800;
+  return {center:[lon,lat], zoom:Math.min(15, Math.log2(78271*Math.cos(lat*Math.PI/180)*w/(km*1000*1.6)))}; }
 function startMap(m, key){
   mapInfo=m; mapKey=key; step=0;
   const fc = key ? loadTrailCache(key) : null;
@@ -516,7 +519,7 @@ function startMap(m, key){
   }
   paint();
   $('#zoom').onclick=()=>{ if(step<ZOOMS.length-1){ step++;
-    if(gl){ const br = step>=2 ? BEAR : 0; if(step===ZOOMS.length-1) map.fitBounds(trailBounds(fc),{padding:{top:10,bottom:10,left:10,right:10},pitch:GL_PITCH[step],bearing:br,duration:1400,maxZoom:15}); else map.easeTo({center:[m[1],m[0]], zoom:GL_ZOOMS[step], pitch:GL_PITCH[step], bearing:br, duration:1200}); }
+    if(gl){ const br = step>=2 ? BEAR : 0; if(step===ZOOMS.length-1) map.easeTo(Object.assign(wideView(mapKey),{pitch:GL_PITCH[step],bearing:br,duration:1400})); else map.easeTo({center:[m[1],m[0]], zoom:GL_ZOOMS[step], pitch:GL_PITCH[step], bearing:br, duration:1200}); }
     else map.flyTo([m[0],m[1]],ZOOMS[step],{duration:1});
     paint(); } };
   $('#hintb').onclick=()=>{ $('#hint').hidden=false; $('#hintb').hidden=true; };
@@ -530,7 +533,7 @@ function paint(){
 }
 function finishMap(){
   if(!map) return; step=ZOOMS.length-1; paint();
-  if(gl){ setLabels(true); const fc=loadTrailCache(mapKey); if(fc) map.fitBounds(trailBounds(fc),{padding:{top:10,bottom:10,left:10,right:10},pitch:45,bearing:BEAR,duration:1400,maxZoom:15}); return; }
+  if(gl){ setLabels(true); const fc=loadTrailCache(mapKey); if(fc) map.easeTo(Object.assign(wideView(mapKey),{pitch:45,bearing:BEAR,duration:1400})); return; }
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(map);
   map.flyTo([mapInfo[0],mapInfo[1]],12,{duration:1.2});
 }
