@@ -122,7 +122,7 @@ const KEY = 'winter-jeoparty-v1';
 let S;
 function fresh(){ return {board:pickBoard(), code:(S&&S.code)||null, players:[], round:0, done:[[],[]], dd:[pickDD(1),pickDD(2)], final:{stage:0,wagers:{},marks:{}}, started:false}; }
 function pickDD(n){ const s=new Set(); while(s.size<n){ const c=Math.floor(Math.random()*6), r=1+Math.floor(Math.random()*4); if(![...s].some(x=>x.split(',')[0]==c)) s.add(c+','+r);} return [...s]; }
-function newGame(){ const keep=S.players.filter(p=>p.pid&&conns.has(p.pid)).map(p=>({name:p.name,score:0,pid:p.pid})); S=fresh(); S.players=keep; applyBoard(); save(); render(); sendAll(); warmTrails();  if(lastReused) setTimeout(()=>showModal(`<div class="clue" style="font-size:26px;text-transform:none">Heads up: the unplayed bank ran out, so ${lastReused} question${lastReused>1?'s':''} on this board ${lastReused>1?'are repeats':'is a repeat'}. Ask Claude for more questions!</div><div class="row"><button class="gold" id="okr">OK</button></div>`)||($('#okr').onclick=hideModal),300); }
+function newGame(){ const keep=S.players.filter(p=>p.pid&&conns.has(p.pid)).map(p=>({name:p.name,score:0,pid:p.pid})); S=fresh(); S.players=keep; applyBoard(); save(); render(); sendAll(); warmTrails();  if(lastReused) setTimeout(()=>showModal(`<div class="clue" style="font-size:26px;text-transform:none">Heads up: the unplayed question bank ran out, so ${lastReused} question${lastReused>1?'s':''} on this board ${lastReused>1?'are repeats':'is a repeat'}. Ask Claude for more questions!</div><div class="row"><button class="gold" id="okr">OK</button></div>`)||($('#okr').onclick=hideModal),300); }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 // ---------- question bank: each New game draws a fresh board, skipping questions already played ----------
 const PKEY='wjp-played';
@@ -144,7 +144,9 @@ function pickBoard(){
       for(const d of [1,-1,2,-2,3,-3,4,-4]){ const s=cat.slots[si+d]; if(s && tryList(s)) break; }
       if(!c && isMap(cat)) tryList(allMaps);
     }
-    if(!c){ // bank ran dry: reuse the one played longest ago, and say so
+    if(!c && isMap(cat)){ // maps may repeat (Alice's call): take the map played longest ago, no warning
+      const L=[...P]; let ok=allMaps.filter(free); if(!ok.length) ok=allMaps; c=ok.reduce((a,x)=>L.indexOf(x[4])<L.indexOf(a[4])?x:a); }
+    if(!c){ // question bank ran dry: reuse the one played longest ago, and say so
       reused++; const L=[...P]; let ok=cat.slots[si].filter(free); if(!ok.length) ok=cat.slots[si];
       c=ok.reduce((a,x)=>L.indexOf(x[4])<L.indexOf(a[4])?x:a); }
     used.add(c[4]); if(c[5]) used.add('r:'+c[5]); return c[4]; };
