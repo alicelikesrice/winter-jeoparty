@@ -59,7 +59,7 @@ let dlKey='', deadline=0, typed={}, clients=[], state=null, joined=false, sentFo
 function st(t){ $('#st').textContent=t; }
 function mid(){ return pid.slice(0,6)+Math.random().toString(36).slice(2,9); }
 function send(o){ o.pid=pid; o.mid=mid(); const m=JSON.stringify(o); for(const c of clients) if(c.connected) try{ c.publish('wjparty/'+code+'/up', m, {qos:0}); }catch(e){} }
-function renderJoin(err){
+function renderJoin(err){ lastHTML='';
   $('#view').innerHTML=`<div class="card"><form id="jf">
     <div style="font-size:18px">Game code</div><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD">
     <div style="font-size:18px;margin-top:8px">Your name</div><input id="nm" maxlength="20" autocomplete="nickname" value="${esc(name)}" placeholder="Snowy">
@@ -76,7 +76,7 @@ function render(){
   const score = inGame && s.scores ? (s.scores[pid]||0) : 0;
   const top = `<div class="me"><span>${esc(inGame?s.names[pid]:name)}</span><span class="s">${inGame?fmt(score):''}</span></div>`;
   const foot = `<a href="#" id="leave" class="st">Leave / change name</a>`;
-  const bindLeave=()=>{ $('#leave').onclick=e=>{ e.preventDefault(); joined=false; stop(); state=null; render(); }; };
+  const bindLeave=()=>{ $('#leave').onclick=e=>{ e.preventDefault(); joined=false; stop(); state=null; lastHTML=''; render(); }; };
   // keep a half-typed answer if the screen redraws
   const keep = $('#ans') ? $('#ans').value : null;
   // ----- Final Jeopardy on the phone -----
@@ -84,13 +84,13 @@ function render(){
     const f=s.fin; let body='';
     if(f.stage===0){ const w=f.wagers?f.wagers[pid]:null; body=`<div class="card"><div style="font-size:18px">Final Jeopardy category</div><div style="font-size:26px;font-weight:700;color:var(--navy);margin:6px 0">${esc(f.cat)}</div>
       <form id="af"><input id="ans" type="number" inputmode="numeric" min="0" max="${Math.max(score,0)}" placeholder="Your wager (0 to ${Math.max(score,0)})"><button>Lock in wager</button></form>
-      <div class="st">${w!=null&&typed.fw?'Wager locked in: '+fmt(w):''}</div></div>`; }
+      <div class="st">${w!=null&&typed.fw?'Wager locked in: '+fmt(typed.fwv||0)+' 🤫':''}</div></div>`; }
     else if(f.stage===1){ body = f.answered&&f.answered[pid] ? `<div class="res ok">Answer locked in ✓ Look at the big screen!</div>` :
       `<div class="card"><div style="font-size:20px;margin-bottom:6px">Read the clue on the big screen, then type your answer</div><form id="af"><input id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your answer"><button>Submit answer</button></form></div>`; }
     else { const m=f.marks?f.marks[pid]:0; body = m===1?`<div class="res ok">You got it! ✓</div>`:m===-1?`<div class="res no">Not this time ✗</div>`:`<div class="res">Look at the big screen!</div>`; }
-    $('#view').innerHTML = top + body + foot; bindLeave();
+    const fh = top + body + foot; if(fh===lastHTML && $('#view').firstChild) return; lastHTML=fh; $('#view').innerHTML = fh; bindLeave();
     const af=$('#af'); if(af){ if(keep!=null && $('#ans')) $('#ans').value=keep; af.onsubmit=e=>{ e.preventDefault(); const v=$('#ans').value.trim(); if(!v) return;
-      if(f.stage===0){ typed.fw=1; send({t:'fwager',v:parseInt(v)||0}); } else send({t:'fanswer',text:v.slice(0,80)}); $('#ans').blur(); af.querySelector('button').textContent='Sent ✓'; }; }
+      if(f.stage===0){ typed.fw=1; typed.fwv=parseInt(v)||0; send({t:'fwager',v:typed.fwv}); } else send({t:'fanswer',text:v.slice(0,80)}); $('#ans').blur(); af.querySelector('button').textContent='Sent ✓'; }; }
     return;
   }
   let label='Connecting…', live=false, cls='', mine=-1;
@@ -101,6 +101,7 @@ function render(){
     if(!inGame) label='Joining…';
     else if(myTurn) label='Your turn!';
     else if(mine>=0){ label = (s.done || (s.last && s.last.pid===pid)) ? 'Wait for the next clue…' : 'Buzzed! #'+(mine+1)+' in line'; }
+    else if(s.wait){ label='Get ready…'; }
     else if(s.armed && sentFor!==s.n){ label='BUZZ!'; live=true; }
     else if(s.armed) label='Buzzed!';
     else label = s.started ? 'Wait for the next clue…' : 'You\'re in! Waiting for the game to start…';
@@ -118,15 +119,18 @@ function render(){
     if(s && s.turn && s.names && s.turn!==pid) mid += `<div class="first">${esc(s.names[s.turn]||'Someone')} is answering… <span class="tmr" id="tmr"></span></div>`;
   }
   const cl = inGame && s.clue ? `<div class="card clue"><div class="cc">${esc(s.clue.cat)} · ${fmt(s.clue.amt)}${s.clue.dd?' · Daily Double!':''}</div><div class="ct">${esc(s.clue.text)}</div></div>` : '';
-  $('#view').innerHTML = top + cl + (myTurn&&typed[tkey]!=='sent' ? '' : `<button id="buzz" class="${cls}" ${live?'':'disabled'}>${esc(label)}</button>`) + mid + foot;
+  const html = top + cl + (myTurn&&typed[tkey]!=='sent' ? '' : `<button id="buzz" class="${cls}" ${live?'':'disabled'}>${esc(label)}</button>`) + mid + foot;
+  if(html===lastHTML && $('#view').firstChild) return;   // same screen: leave the answer box (and keyboard) alone
+  const wasTyping = !!$('#ans') && document.activeElement===$('#ans');
+  lastHTML=html; $('#view').innerHTML=html;
   bindLeave();
-  const af=$('#af'); if(af){ const inp=$('#ans'); if(keep!=null) inp.value=keep; setTimeout(()=>{ try{inp.focus()}catch(e){} },50);
+  const af=$('#af'); if(af){ const inp=$('#ans'); if(keep!=null) inp.value=keep; if(wasTyping||keep===null) setTimeout(()=>{ try{inp.focus()}catch(e){} },50);
     af.onsubmit=e=>{ e.preventDefault(); const v=inp.value.trim(); if(!v) return; typed[tkey]='sent'; send({t:'answer',n:s.n,text:v.slice(0,80)}); inp.blur(); render(); }; }
   const b=$('#buzz'); if(b){
     const go=e=>{ e.preventDefault(); if(!live||sentFor===s.n) return; sentFor=s.n; send({t:'buzz',n:s.n}); if(navigator.vibrate) try{navigator.vibrate(60)}catch(x){} b.disabled=true; b.textContent='Buzzed!'; };
     b.addEventListener('pointerdown',go); b.addEventListener('click',go); }
 }
-let lastN=-1;
+let lastN=-1, lastHTML='';
 setInterval(()=>{ const el=document.getElementById('tmr'); if(!el) return; if(!deadline){ el.textContent=''; return; } const left=Math.max(0,Math.ceil((deadline-Date.now())/1000)); el.textContent='⏱ '+left+'s'; el.classList.toggle('low',left<=10); },250);
 function stop(){ clearInterval(ping); clearTimeout(lostT); for(const c of clients) try{ c.end(true); }catch(x){} clients=[]; }
 function connect(){
